@@ -760,16 +760,28 @@ function buildHouse(wall, roof, door) {
   m.box(18, -16, z0 + 4 * P, 26, -8, z0 + 14 * P, C.lgray);
   return m;
 }
-function buildGrandstand() {
-  const m = new Vox(-200, 200, -64, 16, 72);
+// one short section of the grandstand (several sit side by side, so each
+// gets its own depth in the chase camera); fans are little brick people
+function buildStandSeg(seed) {
+  const m = new Vox(-42, 42, -64, 16, 84);
+  const rng = makeRng(seed);
+  const shirts = [C.red, C.blue, C.green, C.yellow, C.orange, C.purple, C.white, C.azure, C.pink];
   for (let r = 0; r < 4; r++) {
     const y1 = 16 - r * 20, y0 = y1 - 20, z1 = (r + 1) * 12.8;
-    m.box(-196, y0, 0, 196, y1, z1, C.lgray);
-    m.box(-196, y1 - 4, z1, 196, y1, z1 + 3.2, r % 2 ? C.blue : C.azure);
+    m.box(-40, y0, 0, 40, y1, z1, C.lgray);
+    m.box(-40, y1 - 4, z1, 40, y1, z1 + 3.2, r % 2 ? C.blue : C.azure);
+    for (let x = -34; x < 36; x += 11) {
+      if (rng() < 0.18) continue;
+      const cx = x + rng() * 3, cy = y0 + 9, sh = shirts[(rng() * shirts.length) | 0];
+      m.box(cx - 4, cy - 3, z1, cx + 4, cy + 3, z1 + 8, sh);
+      m.box(cx - 3, cy - 3, z1 + 8, cx + 3, cy + 3, z1 + 14, C.skin);
+      const hair = rng();
+      if (hair < 0.6) m.box(cx - 3, cy - 3, z1 + 12.8, cx + 3, cy + 3, z1 + 14.4, hair < 0.3 ? C.dbrown : hair < 0.45 ? C.black : C.yellow);
+      if (rng() < 0.35) m.box(cx + 4, cy - 1, z1 + 8, cx + 6, cy + 1, z1 + 17, C.skin);
+    }
   }
-  m.box(-200, -64, 0, -196, 16, 60, C.white); m.box(196, -64, 0, 200, 16, 60, C.white);
-  m.box(-200, -64, 51.2, 200, -60, 70, C.white);
-  m.box(-200, -64, 60, 200, -60, 64, C.red);
+  m.box(-42, -64, 51.2, 42, -60, 76, C.white);
+  m.box(-42, -64, 64, 42, -60, 68, C.red);
   return m;
 }
 function buildGantry(half) {
@@ -1021,7 +1033,18 @@ const Track = {
     const tint = (x, y) => 0.97 + 0.03 * Math.sin(x * 0.011 + Math.sin(y * 0.007) * 2) + 0.02 * Math.sin(y * 0.013 + x * 0.004);
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
       const i = y * MW + x, q = i * 4, s = surf[i];
-      if (s === SURF.GRASS || s === SURF.SAND || s === SURF.WALL) {
+      if (s === SURF.WALL) {
+        // flat brick barriers (seen from the chase camera they read as low walls)
+        const kind = wallKind[i];
+        const edge = x === 0 || y === 0 || x === MW - 1 || y === MH - 1 || surf[i - 1] !== SURF.WALL || surf[i + 1] !== SURF.WALL || surf[i - MW] !== SURF.WALL || surf[i + MW] !== SURF.WALL;
+        let c;
+        if (kind === 2) c = Math.floor((x + y) / 6) % 2 ? [43, 44, 51] : [232, 232, 224];
+        else if (kind === 3) c = [201, 206, 212];
+        else c = (Math.floor(x / 16) + Math.floor(y / 8)) % 2 ? [217, 58, 44] : [242, 239, 230];
+        set(q, c, edge ? 0.7 : ((x + y) & 3) === 0 ? 1.06 : 1);
+        continue;
+      }
+      if (s === SURF.GRASS || s === SURF.SAND) {
         const pal = s === SURF.SAND ? SA : G;
         // studs every 8px: 4x4 bump with light top-left and shadow bottom-right
         const sx = x & 7, sy = y & 7;
@@ -1117,20 +1140,6 @@ const Track = {
       mc.globalAlpha = 0.28;
       mc.drawImage(o.shadow.c, Math.round(o.x - o.shadow.ox), Math.round(o.y - o.shadow.oy));
       mc.globalAlpha = 1;
-    }
-    // walls with height (drawn north to south)
-    const hk = 5;
-    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
-      const i = y * MW + x;
-      if (surf[i] !== SURF.WALL) continue;
-      const kind = wallKind[i];
-      let top, side;
-      if (kind === 2) { const k2 = Math.floor((x + y) / 6) % 2; top = k2 ? '#2b2c33' : '#e8e8e0'; side = k2 ? '#1a1b20' : '#b9b9b0'; }
-      else if (kind === 3) { top = '#c9ced4'; side = '#8d939a'; }
-      else { const k2 = (Math.floor(x / 16) + Math.floor(y / 6)) % 2; top = k2 ? '#d93a2c' : '#f2efe6'; side = k2 ? '#9b2219' : '#b5b2aa'; }
-      const southOpen = y + 1 < MH && surf[i + MW] !== SURF.WALL;
-      if (southOpen) { mc.fillStyle = side; mc.fillRect(x, y - hk + 1, 1, hk); }
-      mc.fillStyle = top; mc.fillRect(x, y - hk, 1, 1);
     }
     return map;
   },
@@ -1279,14 +1288,13 @@ function carName(i) {
   return (n && n.trim()) || CAR_DEFS[i].name;
 }
 
-// sprite sheet: 64 yaw frames + shadows, rendered progressively
+// billboard sheet seen from the chase camera: 64 directions, rendered progressively
+// (the car the camera follows gets sharper sprites on demand, see NearQ)
 function* genCarSprites(def) {
   const m = def.model || (def.model = def.build());
-  def.spr = new Array(YAWS); def.shd = new Array(YAWS);
+  def.far = new Array(YAWS);
   for (let i = 0; i < YAWS; i++) {
-    const yaw = (i / YAWS) * TAU;
-    def.spr[i] = renderVox(m, { yaw, proj: 'obl', k: KOBL, scale: SPX, ss: 2 });
-    def.shd[i] = renderShadow(m, yaw, SPX, 0.16, 0.1);
+    def.far[i] = renderBill(m, (i / YAWS) * TAU, NEAR_R);
     if (i % 8 === 7) yield;
   }
   def.icon = renderVox(m, { yaw: -0.5, proj: 'ortho', pitch: 0.55, scale: Math.min(0.2, 26 / (m.nx * VX)), ss: 2 });
@@ -1300,13 +1308,24 @@ const World = {
   sprite(name, build, opt = {}) {
     if (!this.models[name]) {
       const m = build();
-      this.models[name] = { m, spr: renderVox(m, { yaw: opt.yaw || 0, proj: 'obl', k: KOBL, scale: SPX, ss: 2 }), shadow: opt.noShadow ? null : renderShadow(m, opt.yaw || 0, SPX, 0.3, 0.16) };
+      const sym = /^(tree|pine|bush|tires)/.test(name);
+      this.models[name] = { m, sym, bill: null, shadow: opt.noShadow ? null : renderShadow(m, 0, SPX, 0.3, 0.16) };
     }
     return this.models[name];
   },
+  // billboards for the scenery: round things need one view, buildings get 16
+  *genBills() {
+    for (const k in this.models) {
+      const md = this.models[k];
+      const n = md.sym ? 1 : 16;
+      md.bill = [];
+      for (let i = 0; i < n; i++) { md.bill.push(renderBill(md.m, (i / n) * TAU, BILL_R)); if (i % 4 === 3) yield; }
+      yield;
+    }
+  },
   addStatic(name, build, x, y, solid, opt = {}) {
     const s = this.sprite(name, build, opt);
-    const o = { x, y, spr: s.spr, shadow: s.shadow, solid, sortY: y + (opt.sortDy || 0), kind: opt.kind || name };
+    const o = { x, y, yaw: opt.yaw || 0, model: s, shadow: s.shadow, solid, sortY: y + (opt.sortDy || 0), kind: opt.kind || name };
     this.statics.push(o);
     return o;
   },
@@ -1326,8 +1345,13 @@ const World = {
     this.statics.length = 0;
     const P0 = Track.pts[0];
     // grandstand facing the start straight, gantry over the start line
-    const gs = this.addStatic('stand', buildGrandstand, P0.x - 60, P0.y - RH - 36, { x0: -68, y0: -22, x1: 68, y1: 5 }, { sortDy: 4 });
-    gs.rad = 70; this.stand = gs;
+    let gs = null;
+    for (let k = 0; k < 5; k++) {
+      // angled toward the cars coming down the straight, so the chase camera sees the fans
+      const o = this.addStatic('stand' + (k % 3), () => buildStandSeg(90 + k % 3), P0.x - 60 + (k - 2) * 30, P0.y - RH - 40, { r: 14 }, { sortDy: 4, yaw: 0.8, noShadow: true });
+      o.rad = 16; if (!gs) gs = o;
+    }
+    this.stand = gs;
     const half = Math.round((RH + 12) / SPX);
     const g = this.addStatic('gantry', () => buildGantry(half), P0.x, P0.y, null, { sortDy: RH + 12, noShadow: false });
     g.rad = 12;
@@ -1378,7 +1402,7 @@ const World = {
     // spectators on the stand rows (stand faces south; rows step up to the north)
     this.spectators = [];
     const shirts = ['#da2a1d', '#1d63d6', '#2e8f3e', '#ffcb22', '#ff7a1a', '#8d47d9', '#f4f4ef', '#2db4ec', '#ff70b0'];
-    for (let row = 0; row < 4; row++) {
+    for (let row = 0; row < 0; row++) {
       for (let k = 0; k < 15; k++) {
         if (rng() < 0.18) continue;
         const lx = -60 + k * 8.6 + (row % 2) * 3;
@@ -1410,7 +1434,7 @@ const World = {
     const half = Math.round((RH - 2) / SPX);
     const rm = buildRamp(half);
     const len = 64 * SPX;
-    this.ramp = { s0: rs - len, s1: rs, h: 20 * SPX, x: rp.x, y: rp.y, a: rp.a, spr: renderVox(rm, { yaw: rp.a, proj: 'obl', k: KOBL, scale: SPX, ss: 2 }), shadow: renderShadow(rm, rp.a, SPX, 0.3, 0.16) };
+    this.ramp = { s0: rs - len, s1: rs, h: 20 * SPX, x: rp.x, y: rp.y, a: rp.a, top: renderVox(rm, { yaw: rp.a, proj: 'ortho', pitch: Math.PI / 2, scale: SPX, ss: 2, outline: false }) };
     // ramp anchor is its low edge: model x=0 is the start of the slope
     const p0 = Track.at(rs - len);
     this.ramp.x = p0.x; this.ramp.y = p0.y;
@@ -1424,15 +1448,7 @@ const World = {
       }
     }
   },
-  resetItems() { for (const c of this.coins) { c.on = true; c.t = 0; } },
-  visibleStatics(x0, y0, x1, y1, out) {
-    for (let by = Math.floor((y0 - 40) / 256); by <= Math.floor((y1 + 80) / 256); by++)
-      for (let bx = Math.floor((x0 - 80) / 256); bx <= Math.floor((x1 + 80) / 256); bx++) {
-        const b = this.buckets.get(bx + ',' + by);
-        if (b) for (const o of b) out.push(o);
-      }
-    return out;
-  }
+  resetItems() { for (const c of this.coins) { c.on = true; c.t = 0; } }
 };
 
 // boost pad: 4 animation frames rendered as crisp rotated pixel art
@@ -1803,75 +1819,6 @@ const Parts = {
       } else p.z += p.vz * dt;
       if (p.type === 'confetti') { p.vx += Math.sin(p.life * 9 + p.size) * 30 * dt; }
     }
-  },
-  draw(c, camX, camY, layer) {
-    for (const p of this.list) {
-      const low = p.type === 'dust' || p.type === 'ring' || p.type === 'leaf';
-      if ((layer === 0) !== low) continue;
-      const t = 1 - p.life / p.max;
-      const sx = Math.round(p.x - camX), sy = Math.round(p.y - camY - p.z);
-      if (sx < -30 || sy < -30 || sx > W + 30 || sy > H + 30) continue;
-      switch (p.type) {
-        case 'spark': {
-          c.globalCompositeOperation = 'lighter';
-          c.strokeStyle = p.col; c.lineWidth = 1; c.beginPath();
-          c.moveTo(sx + 0.5, sy + 0.5); c.lineTo(Math.round(p.px - camX) + 0.5, Math.round(p.py - camY - p.pz) + 0.5); c.stroke();
-          c.fillStyle = '#ffffff'; c.fillRect(sx, sy, 1, 1);
-          c.globalCompositeOperation = 'source-over';
-          break;
-        }
-        case 'flame': {
-          c.globalCompositeOperation = 'lighter';
-          const cols = p.col || ['#fff7b0', '#ffd23a', '#ff7a1a', '#d8301c'];
-          c.fillStyle = cols[Math.min(cols.length - 1, (t * cols.length) | 0)];
-          const s = Math.max(1, Math.round(p.size * (1 - t * 0.6)));
-          c.fillRect(sx - (s >> 1), sy - (s >> 1), s, s);
-          c.globalCompositeOperation = 'source-over';
-          break;
-        }
-        case 'smoke': case 'dust': {
-          const r = Math.round(p.size * (0.6 + t * 1.2));
-          c.globalAlpha = (1 - t) * (p.alpha || 0.55);
-          c.drawImage(disc(r, p.col), sx - r, sy - r);
-          c.globalAlpha = 1;
-          break;
-        }
-        case 'debris': {
-          c.fillStyle = p.col; c.fillRect(sx, sy, 2, 1);
-          c.fillStyle = 'rgba(255,255,255,0.6)'; c.fillRect(sx, sy, 1, 1);
-          break;
-        }
-        case 'leaf': { c.fillStyle = p.col; c.fillRect(sx, sy, 1, 1); break; }
-        case 'confetti': {
-          c.fillStyle = p.col;
-          const ph = Math.sin(p.life * 14 + p.size * 3);
-          if (ph > 0.3) c.fillRect(sx, sy, 2, 1); else if (ph > -0.3) c.fillRect(sx, sy, 1, 1); else c.fillRect(sx, sy, 1, 2);
-          break;
-        }
-        case 'star': {
-          c.globalCompositeOperation = 'lighter';
-          c.fillStyle = p.col;
-          const s = t < 0.5 ? 2 : 1;
-          c.fillRect(sx - s, sy, s * 2 + 1, 1); c.fillRect(sx, sy - s, 1, s * 2 + 1);
-          c.fillStyle = '#ffffff'; c.fillRect(sx, sy, 1, 1);
-          c.globalCompositeOperation = 'source-over';
-          break;
-        }
-        case 'ring': {
-          const r = p.size * easeOutCubic(t) + 2;
-          c.globalAlpha = 1 - t;
-          c.drawImage(ringImg(Math.round(r), p.col), sx - Math.round(r) - 1, sy - Math.round(r * 0.6) - 1);
-          c.globalAlpha = 1;
-          break;
-        }
-        case 'splash': { c.fillStyle = t < 0.5 ? '#e8f8ff' : '#7cc6ff'; c.fillRect(sx, sy, 1, 2); break; }
-        case 'coin': {
-          c.fillStyle = '#7a4a00'; c.fillRect(sx - 1, sy - 1, 4, 4);
-          c.fillStyle = '#ffd23a'; c.fillRect(sx, sy, 2, 2);
-          break;
-        }
-      }
-    }
   }
 };
 const _discs = new Map();
@@ -1902,8 +1849,8 @@ function ringImg(r, col, ratio = 0.6) {
 const Fx = {
   shake: 0, flash: 0, flashCol: '#ffffff', hitstop: 0, popups: [], coinCombo: 0, coinComboT: 0, speedLines: 0, lines: [],
   isP(car) { return car && car.player && Game.mode === 'race'; },
-  near(car) { return car && Game.cam && Math.abs(car.x - Game.cam.x) < W * 0.7 && Math.abs(car.y - Game.cam.y) < H * 0.7; },
-  popup(text, x, y, col, big) { this.popups.push({ text, x, y, col: col || '#ffffff', t: 0, big: !!big }); },
+  near(car) { const t = View.target; return !!car && !!t && Math.abs(car.x - t.x) < 260 && Math.abs(car.y - t.y) < 260; },
+  popup(text, x, y, col, big, follow) { this.popups.push({ text, x, y, col: col || '#ffffff', t: 0, big: !!big, follow: follow || null }); },
   ring(x, y, col, size = 18) { Parts.emit('ring', x, y, 0, 0, 0, 0, 0.45, col, size); },
   burst(x, y, z, n, col, spd, type = 'spark', life = 0.35) {
     for (let i = 0; i < n; i++) {
@@ -1942,12 +1889,12 @@ const Fx = {
       this.speedLines = Math.max(this.speedLines, BOOST_T[Math.max(1, lv)] + 0.2);
       if (lv >= 3) { this.flash = 0.35; this.flashCol = '#ffe9ff'; }
       const label = why === 'trick' ? '트릭 부스트!' : why === 'pad' ? null : ['', '부스트!', '슈퍼 부스트!', '울트라 부스트!'][lv];
-      if (label) this.popup(label, car.x, car.y - 30, lv >= 3 ? '#ff9af0' : lv === 2 ? '#ffd23a' : '#9fe6ff', lv >= 2);
+      if (label) this.popup(label, car.x, car.y, lv >= 3 ? '#ff9af0' : lv === 2 ? '#ffd23a' : '#9fe6ff', lv >= 2, car);
     } else if (this.near(car) && why !== 'pad') Sfx.boostFar();
   },
   onTrick(car) {
     this.burst(car.x, car.y, car.z + 6, 10, ['#ffffff', '#ffd23a', '#9fe6ff'], 80, 'star', 0.5);
-    if (this.isP(car)) { Sfx.trick(); this.popup('트릭!', car.x, car.y - 36, '#ffffff', true); }
+    if (this.isP(car)) { Sfx.trick(); this.popup('트릭!', car.x, car.y, '#ffffff', true, car); }
   },
   onLaunch(car) {
     for (let i = 0; i < 8; i++) Parts.emit('dust', car.x + rand(-10, 10), car.y + rand(-6, 6), 0, rand(-30, 30), rand(-20, 20), 0, 0.5, '#d9d2c2', 3, { alpha: 0.5 });
@@ -1970,7 +1917,7 @@ const Fx = {
     }
     this.ring(car.x, car.y, '#ffffff', 26);
     if (this.isP(car) || this.near(car)) Sfx.splash();
-    if (this.isP(car)) this.popup('풍덩!', car.x, car.y - 30, '#9fe6ff', true);
+    if (this.isP(car)) this.popup('풍덩!', car.x, car.y, '#9fe6ff', true, car);
   },
   onCoin(car, c) {
     this.burst(c.x, c.y, 6, 6, ['#ffd23a', '#ffffff', '#fff6a8'], 60, 'star', 0.4);
@@ -2025,9 +1972,9 @@ const Fx = {
         }
         if (Math.random() < 0.35) Parts.emit('smoke', x, y, 1, rand(-10, 10), rand(-10, 10), rand(8, 18), 0.6, '#eeeeee', 2, { alpha: 0.35, drag: 1.5 });
       }
-      this.skid(car, wh, 'rgba(24,24,30,0.32)');
+      this.skid(car, wh, [24, 24, 30, 0.3]);
     } else if (grounded && (car.ctrl.brake && sp > 120 && car.fwdSpeed > 0)) {
-      this.skid(car, this.rearWheels(car), 'rgba(24,24,30,0.22)');
+      this.skid(car, this.rearWheels(car), [24, 24, 30, 0.2]);
     } else if (grounded && (car.surf === SURF.GRASS || car.surf === SURF.SAND) && sp > 40) {
       const wh = this.rearWheels(car);
       if (Math.random() < 0.5) {
@@ -2036,7 +1983,7 @@ const Fx = {
         Parts.emit('dust', x, y, 1, rand(-20, 20) - car.vx * 0.2, rand(-20, 20) - car.vy * 0.2, 0, 0.55, sand ? '#e8d2a0' : '#7fbf5a', sand ? 4 : 2, { alpha: 0.6 });
         if (!sand && Math.random() < 0.6) Parts.emit('leaf', x, y, 1, rand(-40, 40), rand(-40, 40), 0, 0.4, pick(['#3e8a37', '#5db650', '#2b6b28']));
       }
-      this.skid(car, wh, car.surf === SURF.SAND ? 'rgba(150,110,60,0.25)' : 'rgba(40,70,30,0.22)');
+      this.skid(car, wh, car.surf === SURF.SAND ? [150, 110, 60, 0.25] : [40, 70, 30, 0.22]);
     } else car.skidPrev = null;
     // boost flames
     if (car.boostT > 0) {
@@ -2044,7 +1991,7 @@ const Fx = {
       const cols = car.boostLv >= 3 ? ['#ffffff', '#ffb0f4', '#c86bff', '#7a3bff'] : car.boostLv === 2 ? ['#fff7b0', '#ffd23a', '#ff7a1a', '#d8301c'] : ['#ffffff', '#9fe6ff', '#2f8dff', '#2050c0'];
       for (let i = 0; i < 2; i++) {
         const a = car.h + Math.PI + (Math.random() - 0.5) * 0.5, v = rand(40, 90);
-        Parts.emit('flame', x + rand(-2, 2), y + rand(-2, 2), car.z * KOBL + 3 + rand(0, 3), Math.cos(a) * v + car.vx * 0.5, Math.sin(a) * v + car.vy * 0.5, 0, rand(0.12, 0.22), cols, rand(2, 4), { drag: 5 });
+        Parts.emit('flame', x + rand(-2, 2), y + rand(-2, 2), car.z + 4 + rand(0, 3), Math.cos(a) * v + car.vx * 0.5, Math.sin(a) * v + car.vy * 0.5, 0, rand(0.12, 0.22), cols, rand(2, 4), { drag: 5 });
       }
     }
     // burnout smoke on the grid
@@ -2069,11 +2016,9 @@ const Fx = {
   clear() { Parts.list.length = 0; this.popups.length = 0; this.shake = 0; this.flash = 0; this.speedLines = 0; this.lines.length = 0; }
 };
 function drawSkid(x0, y0, x1, y1, col) {
-  const m = World.mapCtx;
-  if (!m) return;
-  m.fillStyle = col;
+  if (!Tex.L.length) return;
   const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
-  for (let i = 0; i < n; i++) { const t = i / n; m.fillRect(Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t), 2, 2); }
+  for (let i = 0; i < n; i++) { const t = i / n; Tex.mark(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, col[0], col[1], col[2], col[3]); }
 }
 
 // ============================================================
@@ -2325,13 +2270,16 @@ const Music = {
 };
 
 // ============================================================
-//  input: keyboard, touch (stick + buttons), gamepad, menu taps
+//  input: keyboard, touch (thumb buttons), gamepad, menu taps
+//  touch racing layout: bottom-left ◀, bottom-right ▶, a drift button
+//  above each, so one thumb steers while the other drifts.
+//  The car accelerates by itself; both arrows together = brake/back up.
 // ============================================================
 const Input = {
   keys: new Set(), hits: new Set(), ptrs: new Map(),
-  touch: false, stick: null, driftId: null, brakeId: null,
+  touch: false, tstate: { left: false, right: false, drift: false },
   padBtn: [], padPrevBtn: [], padAx: [0, 0], padOn: false,
-  drive: { steer: 0, throttle: 0, brake: false, drift: false, driftHit: false, dirMode: false, ang: 0, mag: 0 },
+  drive: { steer: 0, throttleKey: false, brake: false, drift: false, driftHit: false },
   menu: { left: false, right: false, up: false, down: false, ok: false, back: false, pause: false },
   tapQueue: [], drag: null, wheel: 0,
   init() {
@@ -2347,7 +2295,7 @@ const Input = {
       Snd.unlock();
     });
     addEventListener('keyup', e => { this.keys.delete(e.code); });
-    addEventListener('blur', () => { this.keys.clear(); this.ptrs.clear(); this.stick = null; this.driftId = null; this.brakeId = null; });
+    addEventListener('blur', () => { this.keys.clear(); this.ptrs.clear(); });
     const pos = e => { const r = cvs.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
     cvs.addEventListener('pointerdown', e => {
       e.preventDefault();
@@ -2357,13 +2305,17 @@ const Input = {
       if (e.pointerType === 'touch' || e.pointerType === 'pen') this.touch = true;
       const p = { x, y, sx: x, sy: y, role: 'ui', t: performance.now() };
       this.ptrs.set(e.pointerId, p);
-      // gameplay touch zones take priority while racing
+      // racing: the lower part of each half is a steering button, above it a drift button
       if (Game.mode === 'race' && !Game.paused && this.touch && Game.race && Game.race.phase !== 'done') {
         const L = Hud.touchLayout();
-        if (Math.hypot(x - L.pause.x, y - L.pause.y) < L.pause.r + 6) { p.role = 'ui'; }
-        else if (Math.hypot(x - L.brake.x, y - L.brake.y) < L.brake.r + 6) { p.role = 'brake'; this.brakeId = e.pointerId; return; }
-        else if (x < W * 0.5 && y > H * 0.22) { p.role = 'stick'; this.stick = { id: e.pointerId, ox: x, oy: y, x, y }; return; }
-        else if (x >= W * 0.5 && y > H * 0.22) { p.role = 'drift'; this.driftId = e.pointerId; this.drive.driftHit = true; return; }
+        const onPause = Math.abs(x - L.pause.x) < L.pause.r + 6 && Math.abs(y - L.pause.y) < L.pause.r + 6;
+        const onHelp = Hud.helpBtn && x >= Hud.helpBtn.x && x < Hud.helpBtn.x + Hud.helpBtn.w && y >= Hud.helpBtn.y - 4 && y < Hud.helpBtn.y + Hud.helpBtn.h + 4;
+        if (!onPause && !onHelp && y > H * 0.28) {
+          const left = x < W / 2;
+          if (y >= L.split) p.role = left ? 'left' : 'right';
+          else { p.role = 'drift'; this.drive.driftHit = true; }
+          return;
+        }
       }
       this.tapQueue.push({ x, y, type: 'down' });
       this.drag = { id: e.pointerId, x0: x, x, y0: y, y };
@@ -2374,15 +2326,13 @@ const Input = {
       this.mouse = { x, y };
       if (!p) return;
       p.x = x; p.y = y;
-      if (this.stick && this.stick.id === e.pointerId) { this.stick.x = x; this.stick.y = y; }
+      // a steering thumb may slide over to the other arrow
+      if ((p.role === 'left' || p.role === 'right') && y >= Hud.touchLayout().split - 12) p.role = x < W / 2 ? 'left' : 'right';
       if (this.drag && this.drag.id === e.pointerId) { this.drag.x = x; this.drag.y = y; }
     });
     const up = e => {
       const p = this.ptrs.get(e.pointerId);
       this.ptrs.delete(e.pointerId);
-      if (this.stick && this.stick.id === e.pointerId) this.stick = null;
-      if (this.driftId === e.pointerId) this.driftId = null;
-      if (this.brakeId === e.pointerId) this.brakeId = null;
       if (this.drag && this.drag.id === e.pointerId) { if (p) this.tapQueue.push({ x: p.x, y: p.y, type: 'up', moved: Math.hypot(p.x - p.sx, p.y - p.sy) }); this.drag = null; }
     };
     cvs.addEventListener('pointerup', up);
@@ -2392,6 +2342,7 @@ const Input = {
   },
   down(...codes) { return codes.some(c => this.keys.has(c)); },
   hit(...codes) { return codes.some(c => this.hits.has(c)); },
+  anyDriveTouch() { for (const p of this.ptrs.values()) if (p.role !== 'ui') return true; return false; },
   pollPad() {
     this.padOn = false;
     let gp = null;
@@ -2417,200 +2368,45 @@ const Input = {
     m.back = this.hit('Escape', 'Backspace') || this.pbHit(1);
     m.pause = this.hit('Escape', 'KeyP') || this.pbHit(9);
     this._ax = this.padAx[0];
-    // driving
+    // driving (the car accelerates by itself)
     const d = this.drive;
     const kL = this.down('ArrowLeft', 'KeyA'), kR = this.down('ArrowRight', 'KeyD');
     let steer = (kR ? 1 : 0) - (kL ? 1 : 0);
     if (this.padOn && this.padAx[0]) steer = this.padAx[0];
     if (this.padOn && this.pb(14)) steer = -1;
     if (this.padOn && this.pb(15)) steer = 1;
-    let throttle = this.down('ArrowUp', 'KeyW') ? 1 : 0;
-    if (this.padOn) throttle = Math.max(throttle, this.padBtn[7] || 0, this.pb(0) ? 1 : 0);
     let brake = this.down('ArrowDown', 'KeyS') || (this.padOn && ((this.padBtn[6] || 0) > 0.4 || this.pb(1)));
-    let drift = this.down('Space', 'ShiftLeft', 'ShiftRight', 'KeyX', 'KeyZ') || (this.padOn && (this.pb(2) || this.pb(5) || this.pb(4)));
-    let driftHit = this.hit('Space', 'ShiftLeft', 'ShiftRight', 'KeyX', 'KeyZ') || (this.padOn && (this.pbHit(2) || this.pbHit(5) || this.pbHit(4))) || d.driftHit;
-    d.dirMode = false;
-    if (this.touch) {
-      if (this.stick) {
-        const dx = this.stick.x - this.stick.ox, dy = this.stick.y - this.stick.oy, len = Math.hypot(dx, dy);
-        const maxR = 26;
-        if (len > maxR) { this.stick.ox = this.stick.x - (dx / len) * maxR; this.stick.oy = this.stick.y - (dy / len) * maxR; }
-        d.dirMode = true; d.ang = Math.atan2(dy, dx); d.mag = Math.min(1, len / maxR);
-      } else { d.dirMode = true; d.mag = 0; }
-      if (this.driftId !== null) drift = true;
-      if (this.brakeId !== null) brake = true;
-    }
-    d.steer = steer; d.throttle = throttle; d.brake = brake; d.drift = drift; d.driftHit = driftHit;
+    let drift = this.down('Space', 'ShiftLeft', 'ShiftRight', 'KeyX', 'KeyZ') || (this.padOn && (this.pb(2) || this.pb(5) || this.pb(4) || this.pb(0)));
+    let driftHit = this.hit('Space', 'ShiftLeft', 'ShiftRight', 'KeyX', 'KeyZ') || (this.padOn && (this.pbHit(2) || this.pbHit(5) || this.pbHit(4) || this.pbHit(0))) || d.driftHit;
+    const ts = this.tstate;
+    ts.left = ts.right = ts.drift = false;
+    for (const p of this.ptrs.values()) { if (p.role === 'left') ts.left = true; else if (p.role === 'right') ts.right = true; else if (p.role === 'drift') ts.drift = true; }
+    if (ts.left || ts.right) steer = (ts.right ? 1 : 0) - (ts.left ? 1 : 0);
+    if (ts.left && ts.right) brake = true;
+    if (ts.drift) drift = true;
+    d.steer = steer; d.brake = brake; d.drift = drift; d.driftHit = driftHit;
+    d.throttleKey = this.down('ArrowUp', 'KeyW') || (this.padOn && (this.padBtn[7] || 0) > 0.5);
   },
   endFrame() { this.hits.clear(); this.drive.driftHit = false; this.tapQueue.length = 0; this.wheel = 0; }
 };
 
 // ============================================================
-//  rendering: world (ground, shadows, y-sorted sprites), HUD
+//  HUD: place, lap, studs, timer, minimap, speed, banners and the
+//  thumb buttons (the world itself is drawn by the chase camera)
 // ============================================================
-const _draw = [];
-function drawCar(c, car, cx, cy, t) {
-  const def = car.def;
-  if (car.invT > 0 && Math.floor(t * 14) % 2 === 0) return;
-  let yaw = car.h + car.slip;
-  if (car.trickT > 0) yaw += (1 - car.trickT / 0.42) * TAU;
-  if (car.spinT > 0) yaw += Math.sin(t * 40) * 0.05;
-  const k = yawIndex(yaw);
-  const spr = def.spr[k];
-  let bob = 0;
-  if (car.z <= 0.5 && (car.surf === SURF.GRASS || car.surf === SURF.SAND || car.surf === SURF.CURB || car.surf === SURF.CURBW) && car.speed > 40) bob = (Math.floor(t * 30 + car.x) % 2);
-  const sz = (car.z + car.hopZ) * KOBL;
-  const x = Math.round(car.x - spr.ox - cx), y = Math.round(car.y - spr.oy - cy - sz - bob);
-  if (car.boostT > 0 && car.trail) {
-    c.globalAlpha = 0.22;
-    for (const [tx, ty, tz] of car.trail) c.drawImage(spr.c, Math.round(tx - spr.ox - cx), Math.round(ty - spr.oy - cy - tz * KOBL));
-    c.globalAlpha = 1;
-  }
-  c.drawImage(spr.c, x, y);
-  if (car.player && Game.mode === 'race') {
-    const ay = y - 6 + Math.round(Math.sin(t * 6) * 1.5);
-    const ax = Math.round(car.x - cx);
-    c.fillStyle = '#160f24'; c.fillRect(ax - 4, ay - 1, 9, 2); c.fillRect(ax - 3, ay + 1, 7, 1); c.fillRect(ax - 2, ay + 2, 5, 1); c.fillRect(ax - 1, ay + 3, 3, 1);
-    c.fillStyle = '#ffd43c'; c.fillRect(ax - 3, ay - 1, 7, 1); c.fillRect(ax - 2, ay, 5, 1); c.fillRect(ax - 1, ay + 1, 3, 1); c.fillRect(ax, ay + 2, 1, 1);
-  }
-}
-function drawCoin(c, o, cx, cy, t) {
-  const bobz = 5 + Math.sin(t * 4 + o.ph) * 1.5;
-  const x = Math.round(o.x - cx), y = Math.round(o.y - cy - bobz);
-  const f = Math.floor(t * 8 + o.ph * 3) % 4;
-  const w = [3, 2, 1, 2][f];
-  c.fillStyle = '#6b3d00'; c.fillRect(x - w - 1, y - 3, w * 2 + 2, 7);
-  c.fillStyle = '#ffc21a'; c.fillRect(x - w, y - 2, w * 2, 5);
-  c.fillStyle = '#fff3a0'; if (w > 1) c.fillRect(x - w + 1, y - 2, 1, 2); else c.fillRect(x - 1, y - 2, 1, 5);
-  c.fillStyle = '#d98a00'; c.fillRect(x - w, y + 2, w * 2, 1);
-}
-function drawFlag(c, f, cx, cy, t) {
-  const x = Math.round(f.x - cx), y = Math.round(f.y - cy);
-  c.fillStyle = '#5d6168'; c.fillRect(x, y - 24, 1, 24);
-  c.fillStyle = '#e2e7ec'; c.fillRect(x, y - 25, 1, 1);
-  for (let i = 0; i < 9; i++) {
-    const wv = Math.round(Math.sin(t * 7 - i * 0.7 + f.ph) * 1.2 * (i / 9));
-    c.fillStyle = i === 0 ? shade(f.col, 0.8) : (Math.floor(t * 7 - i * 0.7 + f.ph) % 3 === 0 ? shade(f.col, 0.85) : f.col);
-    c.fillRect(x + 1 + i, y - 23 + wv, 1, 6);
-  }
-}
-function drawSpectators(c, cx, cy, t) {
-  const race = Game.race, p = Game.player;
-  for (const s of World.spectators) {
-    let jump = 0;
-    const excited = (race && race.phase === 'finish') || (p && Math.abs(p.x - s.x) < 90 && Math.abs(p.y - s.y) < 120);
-    if (excited) jump = Math.max(0, Math.sin(t * 13 + s.ph)) * 3;
-    else jump = Math.max(0, Math.sin(t * 2 + s.ph) - 0.92) * 20;
-    const x = Math.round(s.x - cx), y = Math.round(s.y - cy - s.z * KOBL - jump);
-    c.fillStyle = '#160f24'; c.fillRect(x - 2, y - 7, 5, 8);
-    c.fillStyle = s.shirt; c.fillRect(x - 1, y - 3, 3, 3);
-    c.fillStyle = '#ffd43c'; c.fillRect(x - 1, y - 6, 3, 3);
-    if (s.hair) { c.fillStyle = s.hair; c.fillRect(x - 1, y - 6, 3, 1); }
-    if (excited && Math.sin(t * 13 + s.ph) > 0) { c.fillStyle = '#ffd43c'; c.fillRect(x - 2, y - 8, 1, 2); c.fillRect(x + 2, y - 8, 1, 2); }
-  }
-}
-
-function drawWorld(c, cx, cy, t) {
-  c.drawImage(World.map, cx, cy, W, H, 0, 0, W, H);
-  // water sparkle
-  c.fillStyle = 'rgba(255,255,255,0.85)';
-  for (const sp of World.sparkles) {
-    const life = (t * 0.9 + sp.ph) % 1;
-    if (life > 0.4) continue;
-    const x = Math.round(sp.x - cx), y = Math.round(sp.y - cy);
-    if (x < -2 || y < -2 || x > W + 2 || y > H + 2) continue;
-    const s = life < 0.2 ? 1 : 0;
-    c.fillRect(x - s, y, 1 + s * 2, 1); c.fillRect(x, y - s, 1, 1 + s * 2);
-  }
-  // boost pads
-  for (const p of World.pads) {
-    const R = p.frames.R;
-    if (p.x + R < cx || p.x - R > cx + W || p.y + R < cy || p.y - R > cy + H) continue;
-    c.drawImage(p.frames.frames[Math.floor(t * 14) % 4], Math.round(p.x - R - cx), Math.round(p.y - R - cy));
-  }
-  // ramp
-  const rp = World.ramp;
-  if (rp && Math.abs(rp.x - cx - W / 2) < W && Math.abs(rp.y - cy - H / 2) < H) {
-    c.drawImage(rp.spr.c, Math.round(rp.x - rp.spr.ox - cx), Math.round(rp.y - rp.spr.oy - cy));
-  }
-  // shadows
-  const cars = Game.cars;
-  c.globalAlpha = 0.32;
-  for (const car of cars) {
-    const sh = car.def.shd[yawIndex(car.h + car.slip)];
-    if (!sh) continue;
-    const lift = Math.min(1, (car.z + car.hopZ) / 60);
-    c.globalAlpha = 0.32 * (1 - lift * 0.6);
-    c.drawImage(sh.c, Math.round(car.x - sh.ox - cx + 1), Math.round(car.y - sh.oy - cy + 1));
-  }
-  c.globalAlpha = 0.25;
-  c.fillStyle = '#0a1020';
-  for (const o of World.coins) if (o.on) { const x = Math.round(o.x - cx), y = Math.round(o.y - cy); if (x > -5 && y > -5 && x < W + 5 && y < H + 5) c.fillRect(x - 2, y, 5, 2); }
-  c.globalAlpha = 1;
-  Parts.draw(c, cx, cy, 0);
-  // y-sorted sprites
-  _draw.length = 0;
-  const vis = World.visibleStatics(cx, cy, cx + W, cy + H, []);
-  for (const o of vis) _draw.push({ y: o.sortY, o, k: 0 });
-  for (const car of cars) _draw.push({ y: car.y + 4, o: car, k: 1 });
-  for (const o of World.coins) if (o.on && o.x > cx - 10 && o.x < cx + W + 10 && o.y > cy - 10 && o.y < cy + H + 20) _draw.push({ y: o.y, o, k: 2 });
-  for (const f of World.flags) if (f.x > cx - 20 && f.x < cx + W + 20 && f.y > cy - 10 && f.y < cy + H + 30) _draw.push({ y: f.y, o: f, k: 3 });
-  _draw.sort((a, b) => a.y - b.y);
-  for (const d of _draw) {
-    if (d.k === 0) {
-      const o = d.o;
-      c.drawImage(o.spr.c, Math.round(o.x - o.spr.ox - cx), Math.round(o.y - o.spr.oy - cy));
-      if (o === World.stand) drawSpectators(c, cx, cy, t);
-    } else if (d.k === 1) drawCar(c, d.o, cx, cy, t);
-    else if (d.k === 2) drawCoin(c, d.o, cx, cy, t);
-    else drawFlag(c, d.o, cx, cy, t);
-  }
-  Parts.draw(c, cx, cy, 1);
-  // popups
-  for (const p of Fx.popups) {
-    const k = p.t < 0.15 ? easeOutBack(p.t / 0.15) : 1;
-    const y = p.y - cy - p.t * 18;
-    if (p.t > 0.85 && Math.floor(p.t * 20) % 2) continue;
-    drawText(c, p.text, p.x - cx, y, { align: 'center', color: p.col, scale: p.big ? Math.max(1, Math.round(k * 1)) : 1, outline: '#160f24' });
-  }
-}
-
-// speed lines (screen space)
-function drawSpeedLines(c, car, dt) {
-  if (!car) return;
-  const L = Fx.lines;
-  if (Fx.speedLines > 0) {
-    for (let i = 0; i < 3; i++) {
-      const edge = Math.random();
-      let x, y;
-      if (edge < 0.5) { x = Math.random() * W; y = Math.random() < 0.5 ? rand(0, H * 0.2) : rand(H * 0.8, H); }
-      else { y = Math.random() * H; x = Math.random() < 0.5 ? rand(0, W * 0.2) : rand(W * 0.8, W); }
-      L.push({ x, y, life: 0.25, len: rand(10, 26) });
-    }
-  }
-  const sp = Math.max(1, car.speed);
-  const ux = -car.vx / sp, uy = -car.vy / sp;
-  c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 1;
-  c.beginPath();
-  for (let i = L.length - 1; i >= 0; i--) {
-    const l = L[i];
-    l.life -= dt; l.x += ux * 700 * dt; l.y += uy * 700 * dt;
-    if (l.life <= 0) { L.splice(i, 1); continue; }
-    c.moveTo(Math.round(l.x) + 0.5, Math.round(l.y) + 0.5); c.lineTo(Math.round(l.x - ux * l.len) + 0.5, Math.round(l.y - uy * l.len) + 0.5);
-  }
-  c.stroke();
-}
-
 // ---------- HUD ----------
 const Hud = {
-  posPulse: 0, coinPulse: 0, banner: null, lapPop: null, mm: null,
+  posPulse: 0, coinPulse: 0, banner: null, lapPop: null, mm: null, helpBtn: null,
+  // ◀ / ▶ in the bottom corners, a drift button above each
   touchLayout() {
-    const s = Math.min(1.25, Math.max(0.85, H / 240));
+    const s = clamp(H / 240, 0.85, 1.35);
+    const bw = Math.round(clamp(W * 0.14, 56, 86)), bh = Math.round(44 * s), m = Math.round(8 * s), gap = Math.round(8 * s);
+    const by = H - m - bh, dy = by - gap - bh;
     return {
       pause: { x: W - 14, y: 13, r: 9 },
-      drift: { x: W - 44 * s, y: H - 44 * s, r: 30 * s },
-      brake: { x: W - 104 * s, y: H - 28 * s, r: 18 * s },
-      stickHome: { x: 52 * s, y: H - 52 * s, r: 26 }
+      left: { x: m, y: by, w: bw, h: bh }, right: { x: W - m - bw, y: by, w: bw, h: bh },
+      driftL: { x: m, y: dy, w: bw, h: bh }, driftR: { x: W - m - bw, y: dy, w: bw, h: bh },
+      split: by - gap / 2
     };
   },
   show(text, sub, col, dur = 1.6, big = true) { this.banner = { text, sub, col: col || '#ffffff', t: 0, dur, big }; },
@@ -2713,51 +2509,540 @@ const Hud = {
       }
     }
     // lost? offer a way back to the track
+    this.helpBtn = null;
     if (race.phase === 'run' && !p.finished && (p.offT > 1.6 || p.stuckP > 1.6)) {
       const bw = 92, bx = Math.round(W / 2 - bw / 2), by = Math.round(H * 0.5 + 18);
-      if (this.touchUI()) brickButton(c, bx, by, bw, 16, '↺ 코스로 돌아가기', '#6a4bd6', () => p.respawn(), { font: 'm9' });
+      if (this.touchUI()) { brickButton(c, bx, by, bw, 16, '↺ 코스로 돌아가기', '#6a4bd6', () => p.respawn(), { font: 'm9' }); this.helpBtn = { x: bx, y: by, w: bw, h: 16 }; }
       else drawText(c, 'R 키: 코스로 돌아가기', W / 2, by, { font: 'm9', align: 'center', color: '#ffffff' });
     }
     // controls reminder before the start
     if (race.phase === 'intro' || race.phase === 'count') {
-      const msg = this.touchUI() ? '왼쪽: 끌어서 운전 · 오른쪽: 누른 채 꺾으면 드리프트' : '↑ 엑셀 · ← → 방향 · ↓ 브레이크 · Space 누른 채 꺾으면 드리프트';
-      const w = textWidth(msg, 'm9') + 12;
-      c.fillStyle = 'rgba(22,15,36,0.7)'; c.fillRect(Math.round(W / 2 - w / 2), H - (this.touchUI() ? 96 : 24), Math.round(w), 14);
-      drawText(c, msg, W / 2, H - (this.touchUI() ? 95 : 23), { font: 'm9', align: 'center', color: '#ffffff', outline: null });
+      const lines = this.touchUI() ? ['엑셀은 자동! ◀ ▶ 로 방향을 바꿔요', '꺾는 동안 다른 손으로 드리프트 버튼!'] : ['엑셀은 자동! ← → 방향 · ↓ 브레이크', 'Space를 누른 채 꺾으면 드리프트'];
+      const w = Math.max(textWidth(lines[0], 'm9'), textWidth(lines[1], 'm9')) + 12;
+      const y0 = this.touchUI() ? H - 40 : H - 34;
+      c.fillStyle = 'rgba(22,15,36,0.7)'; c.fillRect(Math.round(W / 2 - w / 2), y0 - 2, Math.round(w), 28);
+      drawText(c, lines[0], W / 2, y0, { font: 'm9', align: 'center', color: '#ffffff', outline: null });
+      drawText(c, lines[1], W / 2, y0 + 13, { font: 'm9', align: 'center', color: '#ffd23a', outline: null });
     }
     if (this.touchUI() && race.phase !== 'done') this.drawTouch(c, L, t);
   },
   touchUI() { return Input.touch; },
   drawTouch(c, L, t) {
-    // stick
-    const st = Input.stick;
-    if (st) {
-      c.globalAlpha = 0.35; c.drawImage(disc(26, '#160f24'), Math.round(st.ox - 26), Math.round(st.oy - 26)); c.globalAlpha = 1;
-      c.globalAlpha = 0.6; c.drawImage(ringImg(26, '#ffffff', 1), Math.round(st.ox - 27), Math.round(st.oy - 27)); c.globalAlpha = 1;
-      c.globalAlpha = 0.85; c.drawImage(disc(11, '#ffffff'), Math.round(st.x - 11), Math.round(st.y - 11)); c.globalAlpha = 1;
-    } else {
-      const h = L.stickHome;
-      c.globalAlpha = 0.25; c.drawImage(disc(26, '#160f24'), Math.round(h.x - 26), Math.round(h.y - 26)); c.globalAlpha = 1;
-      c.globalAlpha = 0.6; c.drawImage(disc(9, '#ffffff'), Math.round(h.x - 9), Math.round(h.y - 9)); c.globalAlpha = 1;
-      drawText(c, '끌어서 운전', h.x, h.y + 28, { font: 's7', align: 'center', color: '#ffffff' });
-    }
-    // drift
-    const d = L.drift, on = Input.driftId !== null;
-    const pl = Game.player;
+    const ts = Input.tstate, pl = Game.player;
     const lvCol = pl && pl.driftOn && pl.driftLv ? DRIFT_COLS[pl.driftLv][1] : '#ff7a1a';
-    c.globalAlpha = on ? 0.85 : 0.5;
-    c.drawImage(disc(Math.round(d.r), on ? lvCol : '#160f24'), Math.round(d.x - d.r), Math.round(d.y - d.r));
-    c.globalAlpha = 1;
-    c.drawImage(ringImg(Math.round(d.r), lvCol, 1), Math.round(d.x - Math.round(d.r) - 1), Math.round(d.y - Math.round(d.r) - 1));
-    drawText(c, '드리프트', d.x, d.y - 5, { font: 'm9', align: 'center', color: '#ffffff' });
-    // brake
-    const b = L.brake, bon = Input.brakeId !== null;
-    c.globalAlpha = bon ? 0.85 : 0.45;
-    c.drawImage(disc(Math.round(b.r), bon ? '#da2a1d' : '#160f24'), Math.round(b.x - b.r), Math.round(b.y - b.r));
-    c.globalAlpha = 1;
-    drawText(c, '브레이크', b.x, b.y - 4, { font: 's7', align: 'center', color: '#ffffff' });
+    const pad = (b, on, col, draw) => {
+      const x = Math.round(b.x), y = Math.round(b.y), w = Math.round(b.w), h = Math.round(b.h);
+      c.globalAlpha = on ? 0.9 : 0.5;
+      c.fillStyle = '#160f24'; c.fillRect(x - 1, y - 1, w + 2, h + 3);
+      c.fillStyle = on ? col : shade(col, 0.55); c.fillRect(x, y, w, h);
+      c.fillStyle = shade(col, on ? 1.3 : 0.75); c.fillRect(x, y, w, 2);
+      c.fillStyle = shade(col, 0.4); c.fillRect(x, y + h - 2, w, 2);
+      for (let sx = x + 5; sx + 5 <= x + w - 3; sx += 10) { c.fillStyle = shade(col, on ? 1.25 : 0.7); c.fillRect(sx, y - 3, 5, 3); }
+      c.globalAlpha = on ? 1 : 0.85;
+      draw(x + w / 2, y + h / 2, on);
+      c.globalAlpha = 1;
+    };
+    const arrow = dir => (cx, cy) => {
+      const sz = Math.round(L.left.h * 0.28);
+      c.fillStyle = '#ffffff';
+      for (let i = 0; i <= sz; i++) { const hh = Math.round((sz - i) * 1.1); c.fillRect(Math.round(cx + dir * (i - sz / 2)) - (dir > 0 ? 0 : 1), Math.round(cy - hh), 2, hh * 2 + 1); }
+    };
+    const drift = (cx, cy, on) => {
+      drawText(c, '드리프트', cx, cy - 6, { font: 'm9', align: 'center', color: '#ffffff' });
+      if (on && pl && pl.driftOn) { c.fillStyle = '#ffffff'; for (let i = 0; i < 3; i++) c.fillRect(Math.round(cx - 7 + i * 6 + Math.sin(t * 30 + i) * 1.5), Math.round(cy + 5), 2, 2); }
+    };
+    pad(L.left, ts.left, '#3b6fd6', arrow(-1));
+    pad(L.right, ts.right, '#3b6fd6', arrow(1));
+    pad(L.driftL, ts.drift, lvCol, drift);
+    pad(L.driftR, ts.drift, lvCol, drift);
+    if (ts.left && ts.right) drawText(c, '브레이크', W / 2, L.left.y + 4, { font: 'm9', align: 'center', color: '#ff8a7a' });
   }
 };
+
+// ============================================================
+//  chase camera: perspective ground drawn from the baked map
+//  (mode-7 style), brick-town sky, billboard sprites rendered from
+//  the same voxel models at the camera's angle
+// ============================================================
+const VIEW_PITCH = Math.atan2(34, 90);   // camera looks down at the car at ~21 degrees
+const BILL_R = 1.6;                      // sprite px per world px: scenery + distant cars
+const NEAR_R = 2.0;                      // sprite px per world px for cars: the followed car is drawn 1:1
+const FAR = 1050, NEAR_CLIP = 18, FOG0 = 380, FOG1 = 1000;
+const FOG = [134, 186, 122];
+const pack = (r, g, b) => (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
+
+// ---------- ground texture (+ two half-size levels for the distance) ----------
+const Tex = {
+  L: [], clean: null, grass: 0, padPix: [],
+  build(cv) {
+    const id = cv.getContext('2d').getImageData(0, 0, MW, MH);
+    const d0 = new Uint32Array(id.data.buffer);
+    this.L = [{ w: MW, h: MH, d: d0 }];
+    for (let k = 1; k <= 2; k++) {
+      const p = this.L[k - 1], w = p.w >> 1, h = p.h >> 1, d = new Uint32Array(w * h), s = p.d;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i0 = y * 2 * p.w + x * 2;
+        const a = s[i0], b = s[i0 + 1], c = s[i0 + p.w], e = s[i0 + p.w + 1];
+        const r = ((a & 255) + (b & 255) + (c & 255) + (e & 255)) >> 2;
+        const g = (((a >> 8) & 255) + ((b >> 8) & 255) + ((c >> 8) & 255) + ((e >> 8) & 255)) >> 2;
+        const bl = (((a >> 16) & 255) + ((b >> 16) & 255) + ((c >> 16) & 255) + ((e >> 16) & 255)) >> 2;
+        d[y * w + x] = pack(r, g, bl);
+      }
+      this.L.push({ w, h, d });
+    }
+    this.clean = new Uint32Array(d0);
+    this.grass = pack(79, 163, 68);
+  },
+  reset() { this.L[0].d.set(this.clean); },
+  // blend a 2x2 mark into the full-size level (skid marks)
+  mark(x, y, r, g, b, a) {
+    const L = this.L[0];
+    const X0 = x | 0, Y0 = y | 0;
+    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+      const X = X0 + dx, Y = Y0 + dy;
+      if (X < 0 || Y < 0 || X >= L.w || Y >= L.h) continue;
+      const i = Y * L.w + X, v = L.d[i];
+      const r0 = v & 255, g0 = (v >> 8) & 255, b0 = (v >> 16) & 255;
+      L.d[i] = pack((r0 + (r - r0) * a) | 0, (g0 + (g - g0) * a) | 0, (b0 + (b - b0) * a) | 0);
+    }
+  },
+  // boost pads: animate by writing the chevron frames into the texture
+  setupPads(pads) {
+    this.padPix = pads.map(p => p.frames.frames.map(cv => {
+      const R = p.frames.R, d = cv.getContext('2d').getImageData(0, 0, R * 2, R * 2).data;
+      const idx = [], col = [];
+      for (let y = 0; y < R * 2; y++) for (let x = 0; x < R * 2; x++) {
+        const q = (y * R * 2 + x) * 4;
+        if (d[q + 3] < 128) continue;
+        const X = Math.round(p.x - R) + x, Y = Math.round(p.y - R) + y;
+        if (X < 0 || Y < 0 || X >= MW || Y >= MH) continue;
+        idx.push(Y * MW + X); col.push(pack(d[q], d[q + 1], d[q + 2]));
+      }
+      return { idx, col };
+    }));
+    this.padFrame = -1;
+  },
+  animatePads(t) {
+    const f = Math.floor(t * 14) % 4;
+    if (f === this.padFrame) return;
+    this.padFrame = f;
+    const d = this.L[0].d;
+    for (const frames of this.padPix) { const fr = frames[f]; for (let i = 0; i < fr.idx.length; i++) d[fr.idx[i]] = fr.col[i]; }
+  }
+};
+
+// ---------- camera ----------
+const View = {
+  x: 0, y: 0, yaw: 0, hz: 34, h0: 34, dist: 90, f: 270, fe: 270, yh: 90,
+  Fx: 1, Fy: 0, Rx: 0, Ry: 1, target: null, shake: 0,
+  layout() {
+    this.yh = Math.round(H * 0.36);
+    this.f = Math.min(H * 1.11, W * 1.2);
+    this.dist = this.f / NEAR_R;
+    this.h0 = this.dist * Math.tan(VIEW_PITCH);
+  },
+  setDir() {
+    this.Fx = Math.cos(this.yaw); this.Fy = Math.sin(this.yaw);
+    this.Rx = -this.Fy; this.Ry = this.Fx;
+  },
+  follow(car, dt, snap) {
+    this.layout();
+    this.target = car;
+    const sp = car.speed;
+    const tyaw = car.spinT > 0 && sp > 20 ? Math.atan2(car.vy, car.vx) : car.h + car.slip * 0.3;
+    const ky = snap ? 1 : 1 - Math.exp(-dt * 6);
+    this.yaw = wrapAng(this.yaw + angDiff(this.yaw, tyaw) * ky);
+    const tx = car.x - Math.cos(this.yaw) * this.dist, ty = car.y - Math.sin(this.yaw) * this.dist;
+    const kp = snap ? 1 : 1 - Math.exp(-dt * 18);
+    this.x += (tx - this.x) * kp; this.y += (ty - this.y) * kp;
+    const tz = this.h0 + Math.max(0, car.z) * 0.55;
+    this.hz += (tz - this.hz) * (snap ? 1 : 1 - Math.exp(-dt * 8));
+    const boost = car.boostT > 0 ? Math.min(1, car.boostT * 3) : 0;
+    this.fe += (this.f * (1 - 0.1 * boost) - this.fe) * (snap ? 1 : 1 - Math.exp(-dt * 5));
+  },
+  // camera flying along the track (race intro)
+  fly(s, height, dt) {
+    this.layout();
+    const p = Track.at(s);
+    this.x = p.x; this.y = p.y;
+    this.yaw = wrapAng(this.yaw + angDiff(this.yaw, p.a) * (1 - Math.exp(-dt * 8)));
+    this.hz = height; this.fe = this.f;
+  },
+  drone(s, height, dt, snap) {
+    this.layout();
+    const p = Track.at(s), q = Track.at(s + 120);
+    const tyaw = Math.atan2(q.y - p.y, q.x - p.x);
+    this.yaw = snap ? tyaw : wrapAng(this.yaw + angDiff(this.yaw, tyaw) * (1 - Math.exp(-dt * 2.5)));
+    const off = 70;
+    this.x = p.x - Math.sin(p.a) * off * 0.4; this.y = p.y + Math.cos(p.a) * off * 0.4;
+    this.hz = height; this.fe = this.f; this.target = null;
+  },
+  proj(wx, wy, wz) {
+    const rx = wx - this.x, ry = wy - this.y;
+    const depth = rx * this.Fx + ry * this.Fy;
+    if (depth < NEAR_CLIP) return null;
+    const s = this.fe / depth;
+    return { sx: W / 2 + (rx * this.Rx + ry * this.Ry) * s, sy: this.yh + (this.hz - wz) * s, s, depth };
+  }
+};
+const fogAt = d => (d <= FOG0 ? 0 : d >= FOG1 ? 1 : (d - FOG0) / (FOG1 - FOG0));
+
+// ---------- ground ----------
+const G3 = { img: null, u32: null, w: 0, h: 0 };
+function drawGround(c) {
+  const yh = View.yh, rows = H - yh;
+  if (rows <= 0) return;
+  if (!G3.img || G3.w !== W || G3.h !== rows) { G3.img = c.createImageData(W, rows); G3.u32 = new Uint32Array(G3.img.data.buffer); G3.w = W; G3.h = rows; }
+  const out = G3.u32, f = View.fe, ch = View.hz, L = Tex.L, grass = Tex.grass;
+  const Fx = View.Fx, Fy = View.Fy, Rx = View.Rx, Ry = View.Ry, cx = View.x, cy = View.y;
+  const fogC = pack(FOG[0], FOG[1], FOG[2]);
+  let i = 0;
+  for (let r = 0; r < rows; r++) {
+    const depth = ch * f / (r + 0.5);
+    const fogT = fogAt(depth);
+    if (fogT >= 1) { for (let x = 0; x < W; x++) out[i++] = fogC; continue; }
+    const step = depth / f;
+    const lvl = step < 1.3 ? 0 : step < 2.6 ? 1 : 2;
+    const T = L[lvl], tw = T.w, th = T.h, td = T.d, sc = 1 / (1 << lvl);
+    let wx = (cx + Fx * depth - Rx * (W / 2 - 0.5) * step) * sc;
+    let wy = (cy + Fy * depth - Ry * (W / 2 - 0.5) * step) * sc;
+    const ddx = Rx * step * sc, ddy = Ry * step * sc;
+    if (fogT <= 0) {
+      for (let x = 0; x < W; x++) {
+        out[i++] = (wx >= 0 && wy >= 0 && wx < tw && wy < th) ? td[(wy | 0) * tw + (wx | 0)] : grass;
+        wx += ddx; wy += ddy;
+      }
+    } else {
+      const k1 = 1 - fogT, ar = FOG[0] * fogT, ag = FOG[1] * fogT, ab = FOG[2] * fogT;
+      for (let x = 0; x < W; x++) {
+        const v = (wx >= 0 && wy >= 0 && wx < tw && wy < th) ? td[(wy | 0) * tw + (wx | 0)] : grass;
+        out[i++] = (0xff000000 | ((((v >> 16) & 255) * k1 + ab) << 16) | ((((v >> 8) & 255) * k1 + ag) << 8) | (((v & 255) * k1 + ar) | 0)) >>> 0;
+        wx += ddx; wy += ddy;
+      }
+    }
+  }
+  c.putImageData(G3.img, 0, yh);
+}
+
+// ---------- sky: gradient, drifting clouds, mountains, brick town ----------
+const Sky = { far: null, clouds: null, near: null, grad: null, gradH: -1 };
+function buildBackdrop(rng) {
+  const TW = 1024, NW = 2048;
+  // far mountains (one full turn = 1024 px)
+  const far = newCanvas(TW, 64), fx = g2d(far);
+  for (let x = 0; x < TW; x++) {
+    const a = (x / TW) * TAU;
+    const h = 26 + 11 * Math.sin(a * 3 + 1) + 7 * Math.sin(a * 7 + 2) + 3 * Math.sin(a * 17);
+    const top = 64 - Math.round(h);
+    fx.fillStyle = '#93b3d6'; fx.fillRect(x, top, 1, 64 - top);
+    fx.fillStyle = '#a9c4e2'; fx.fillRect(x, top, 1, 2);
+    if (h > 37) { fx.fillStyle = '#f2f7ff'; fx.fillRect(x, top, 1, Math.round((h - 37) * 0.6) + 2); }
+    fx.fillStyle = '#9fc2a0'; fx.fillRect(x, 58, 1, 6);
+  }
+  // clouds
+  const cl = newCanvas(TW, 40), cx = g2d(cl);
+  for (let n = 0; n < 9; n++) {
+    const x0 = (rng() * TW) | 0, y0 = 6 + ((rng() * 20) | 0), len = 16 + ((rng() * 30) | 0);
+    for (let k = 0; k < 5; k++) {
+      const r = 4 + ((rng() * 6) | 0), x = x0 + ((rng() * len) | 0), y = y0 + ((rng() * 5) | 0);
+      for (const ox of [0, -TW, TW]) { cx.drawImage(disc(r, '#ffffff'), x - r + ox, y - r); }
+    }
+    for (const ox of [0, -TW, TW]) { cx.fillStyle = '#dcebff'; cx.fillRect(x0 + ox, y0 + 8, len, 2); }
+  }
+  // near hills with a brick town and trees (one full turn = 2048 px)
+  const near = newCanvas(NW, 64), nx = g2d(near);
+  const hillY = x => { const a = (x / NW) * TAU; return 64 - Math.round(16 + 6 * Math.sin(a * 5) + 3 * Math.sin(a * 17 + 1)); };
+  const bcols = ['#da2a1d', '#ffcb22', '#1d63d6', '#f4f4ef', '#2e8f3e', '#ff7a1a', '#2db4ec'];
+  for (let n = 0; n < 34; n++) {
+    const bx = ((n / 34) * NW + rng() * 30) | 0, bw = 10 + ((rng() * 22) | 0), bh = 10 + ((rng() * 26) | 0);
+    const base = hillY(bx + bw / 2) + 4, col = pick(bcols);
+    for (const ox of [0, -NW]) {
+      const x = bx + ox;
+      nx.fillStyle = '#160f24'; nx.fillRect(x - 1, base - bh - 1, bw + 2, bh + 1);
+      nx.fillStyle = col; nx.fillRect(x, base - bh, bw, bh);
+      nx.fillStyle = shade(col, 1.2); nx.fillRect(x, base - bh, bw, 1);
+      nx.fillStyle = shade(col, 0.75); nx.fillRect(x + bw - 2, base - bh, 2, bh);
+      for (let sx = x + 1; sx < x + bw - 1; sx += 3) { nx.fillStyle = shade(col, 1.15); nx.fillRect(sx, base - bh - 2, 2, 1); }
+      nx.fillStyle = col === '#f4f4ef' || col === '#ffcb22' ? '#3b4a8a' : '#fff6c0';
+      for (let wy = base - bh + 3; wy < base - 4; wy += 5) for (let wx = x + 2; wx < x + bw - 3; wx += 4) nx.fillRect(wx, wy, 2, 2);
+    }
+  }
+  for (let x = 0; x < NW; x++) {
+    const top = hillY(x);
+    nx.fillStyle = '#4f9a42'; nx.fillRect(x, top, 1, 64 - top);
+    nx.fillStyle = '#6cb85a'; nx.fillRect(x, top, 1, 2);
+    nx.fillStyle = '#79b46c'; nx.fillRect(x, 54, 1, 4);
+    nx.fillStyle = 'rgb(' + FOG.join(',') + ')'; nx.fillRect(x, 58, 1, 6);
+  }
+  for (let n = 0; n < 60; n++) {
+    const x = (rng() * NW) | 0, r = 3 + ((rng() * 4) | 0), y = hillY(x) - r + 3;
+    for (const ox of [0, -NW, NW]) { nx.drawImage(disc(r + 1, '#2c6b2b'), x - r - 1 + ox, y - r - 1); nx.drawImage(disc(r, '#3f8f3a'), x - r + ox, y - r); }
+  }
+  Sky.far = far; Sky.clouds = cl; Sky.near = near;
+}
+function drawSky(c, t) {
+  const yh = View.yh;
+  if (Sky.gradH !== yh) { const g = c.createLinearGradient(0, 0, 0, yh); g.addColorStop(0, '#3f8ff2'); g.addColorStop(1, '#bfe8ff'); Sky.grad = g; Sky.gradH = yh; }
+  c.fillStyle = Sky.grad; c.fillRect(0, 0, W, yh);
+  const turn = wrapAng(View.yaw) / TAU;
+  const tile = (img, off, y) => {
+    const w = img.width;
+    let x = -(((off % w) + w) % w);
+    for (; x < W; x += w) c.drawImage(img, Math.round(x), y);
+  };
+  tile(Sky.clouds, turn * Sky.clouds.width * 1.0 + t * 4, Math.round(yh * 0.18));
+  tile(Sky.far, turn * Sky.far.width, yh - Sky.far.height + 6);
+  tile(Sky.near, turn * Sky.near.width, yh - Sky.near.height + 1);
+}
+
+// ---------- billboards ----------
+function billIndex(rel, n) { return ((Math.round((rel / TAU) * n) % n) + n) % n; }
+function renderBill(m, yaw, R) { return renderVox(m, { yaw, proj: 'ortho', pitch: VIEW_PITCH, scale: R * SPX, ss: 1, outlineF: 0.3 }); }
+// near (crisp) car sprites are rendered on demand, a few per frame
+const NearQ = {
+  budget: 0,
+  get(def, idx, allow) {
+    if (!def.near) def.near = new Array(YAWS);
+    let s = def.near[idx];
+    if (!s && allow && this.budget > 0) {
+      const t0 = performance.now();
+      s = def.near[idx] = renderBill(def.model, (idx / YAWS) * TAU, NEAR_R);
+      this.budget -= performance.now() - t0;
+    }
+    return s;
+  },
+  // spare time (intro, countdown): fill in the followed car's sprites, nearest to "seen from behind" first
+  warm(def, ms) {
+    if (!def || !def.model) return;
+    if (!def.near) def.near = new Array(YAWS);
+    const back = billIndex(-Math.PI / 2, YAWS);
+    const t0 = performance.now();
+    for (let k = 0; k < YAWS && performance.now() - t0 < ms; k++) {
+      const idx = (back + (k % 2 ? (k + 1) >> 1 : -(k >> 1)) + YAWS) % YAWS;
+      if (!def.near[idx]) def.near[idx] = renderBill(def.model, (idx / YAWS) * TAU, NEAR_R);
+    }
+  }
+};
+
+function drawShadow3(c, x, y, r, alpha) {
+  const g = View.proj(x, y, 0);
+  if (!g) return;
+  const rx = Math.max(2, r * g.s), ry = Math.max(1, rx * 0.42);
+  c.globalAlpha = alpha * (1 - fogAt(g.depth));
+  c.drawImage(disc(16, '#0a1020'), Math.round(g.sx - rx), Math.round(g.sy - ry), Math.round(rx * 2), Math.round(ry * 2));
+  c.globalAlpha = 1;
+}
+function drawCar3(c, car, t) {
+  if (car.invT > 0 && Math.floor(t * 14) % 2 === 0) return;
+  const def = car.def;
+  let yaw = car.h + car.slip;
+  if (car.trickT > 0) yaw += (1 - car.trickT / 0.42) * TAU;
+  if (car.spinT > 0) yaw += Math.sin(t * 40) * 0.05;
+  const rel = yaw - View.yaw - Math.PI / 2;
+  const idx = billIndex(rel, YAWS);
+  const lift = Math.min(1, (car.z + car.hopZ) / 60);
+  drawShadow3(c, car.x, car.y, def.rad * 1.35, 0.38 * (1 - lift * 0.6));
+  let bob = 0;
+  if (car.z <= 0.5 && car.speed > 40 && (car.surf === SURF.GRASS || car.surf === SURF.SAND || car.surf === SURF.CURB || car.surf === SURF.CURBW)) bob = Math.floor(t * 30 + car.x) % 2;
+  const p = View.proj(car.x, car.y, car.z + car.hopZ);
+  if (!p || p.depth > FAR) return;
+  const isT = car === View.target;
+  const spr = def.far[idx], R = NEAR_R;
+  let k = p.s / R;
+  if (isT && Math.abs(k - 1) < 0.2) k = 1;
+  const fog = fogAt(p.depth);
+  if (car.boostT > 0 && car.trail) {
+    c.globalAlpha = 0.22 * (1 - fog);
+    for (const [tx, ty, tz] of car.trail) {
+      const q = View.proj(tx, ty, tz);
+      if (q) { const kk = q.s / R; c.drawImage(spr.c, Math.round(q.sx - spr.ox * kk), Math.round(q.sy - spr.oy * kk), Math.round(spr.c.width * kk), Math.round(spr.c.height * kk)); }
+    }
+  }
+  c.globalAlpha = 1 - fog;
+  c.drawImage(spr.c, Math.round(p.sx - spr.ox * k), Math.round(p.sy - spr.oy * k - bob), Math.max(1, Math.round(spr.c.width * k)), Math.max(1, Math.round(spr.c.height * k)));
+  c.globalAlpha = 1;
+}
+function drawStatic3(c, o, p) {
+  const m = o.model;
+  const spr = m.sym ? m.bill[0] : m.bill[billIndex((o.yaw || 0) - View.yaw - Math.PI / 2, m.bill.length)];
+  const k = p.s / BILL_R;
+  c.globalAlpha = 1 - fogAt(p.depth);
+  c.drawImage(spr.c, Math.round(p.sx - spr.ox * k), Math.round(p.sy - spr.oy * k), Math.max(1, Math.round(spr.c.width * k)), Math.max(1, Math.round(spr.c.height * k)));
+  c.globalAlpha = 1;
+}
+function drawCoin3(c, o, p, t) {
+  const s = p.s;
+  const f = Math.floor(t * 8 + o.ph * 3) % 4;
+  const w = [3, 2, 1, 2][f] * s * 0.9, h = 5 * s * 0.9;
+  const x = Math.round(p.sx), y = Math.round(p.sy);
+  c.globalAlpha = 1 - fogAt(p.depth);
+  c.fillStyle = '#6b3d00'; c.fillRect(Math.round(x - w - 1), Math.round(y - h / 2 - 1), Math.round(w * 2 + 2), Math.round(h + 2));
+  c.fillStyle = '#ffc21a'; c.fillRect(Math.round(x - w), Math.round(y - h / 2), Math.max(1, Math.round(w * 2)), Math.round(h));
+  c.fillStyle = '#fff3a0'; c.fillRect(Math.round(x - w + Math.max(1, s * 0.6)), Math.round(y - h / 2 + 1), Math.max(1, Math.round(s * 0.7)), Math.max(1, Math.round(h * 0.45)));
+  c.globalAlpha = 1;
+}
+function drawFlag3(c, f, p, t) {
+  const s = p.s, poleH = 24 * s;
+  const x = Math.round(p.sx), y = Math.round(p.sy);
+  c.fillStyle = '#5d6168'; c.fillRect(x, Math.round(y - poleH), Math.max(1, Math.round(s * 0.6)), Math.round(poleH));
+  const cw = Math.max(1, Math.round(s));
+  for (let i = 0; i < 9; i++) {
+    const wv = Math.round(Math.sin(t * 7 - i * 0.7 + f.ph) * 1.2 * (i / 9) * s);
+    c.fillStyle = Math.floor(t * 7 - i * 0.7 + f.ph) % 3 === 0 ? shade(f.col, 0.85) : f.col;
+    c.fillRect(x + cw * (i + 1), Math.round(y - poleH + s + wv), cw, Math.round(6 * s));
+  }
+}
+function drawSpectators3(c, t) {
+  const race = Game.race, tgt = View.target;
+  for (const sp of World.spectators) {
+    const excited = (race && race.phase === 'finish') || (tgt && Math.abs(tgt.x - sp.x) < 90 && Math.abs(tgt.y - sp.y) < 120);
+    const jump = excited ? Math.max(0, Math.sin(t * 13 + sp.ph)) * 3 : Math.max(0, Math.sin(t * 2 + sp.ph) - 0.92) * 20;
+    const p = View.proj(sp.x, sp.y, sp.z + jump);
+    if (!p || p.depth > 700) continue;
+    const s = p.s, w = Math.max(1, Math.round(3 * s)), h = Math.max(2, Math.round(6 * s));
+    const x = Math.round(p.sx - w / 2), y = Math.round(p.sy - h);
+    c.fillStyle = sp.shirt; c.fillRect(x, y + Math.round(h / 2), w, Math.ceil(h / 2));
+    c.fillStyle = '#ffd43c'; c.fillRect(x, y, w, Math.round(h / 2));
+    if (sp.hair) { c.fillStyle = sp.hair; c.fillRect(x, y, w, Math.max(1, Math.round(s * 0.7))); }
+  }
+}
+
+// the whole 3D view
+const _items = [];
+function drawWorld3(c, t, dt) {
+  View.setDir();
+  // camera shake moves the camera a little
+  const sh = Fx.shake;
+  const saveYaw = View.yaw, saveZ = View.hz;
+  if (sh > 0) { View.yaw += (Math.random() - 0.5) * 0.006 * sh; View.hz += (Math.random() - 0.5) * 0.5 * sh; View.setDir(); }
+  drawSky(c, t);
+  drawGround(c);
+  // water sparkle
+  c.fillStyle = 'rgba(255,255,255,0.85)';
+  for (const sp of World.sparkles) {
+    const life = (t * 0.9 + sp.ph) % 1;
+    if (life > 0.4) continue;
+    const p = View.proj(sp.x, sp.y, 0);
+    if (!p || p.depth > 600 || p.sx < 0 || p.sx > W) continue;
+    const s = Math.max(1, Math.round(p.s * (life < 0.2 ? 1 : 0.5)));
+    c.fillRect(Math.round(p.sx - s), Math.round(p.sy), s * 2 + 1, 1); c.fillRect(Math.round(p.sx), Math.round(p.sy - s), 1, s * 2 + 1);
+  }
+  Parts.draw3(c, 0);
+  // y-sorted by depth: far first
+  _items.length = 0;
+  for (const o of World.statics) {
+    if (o.hidden) continue;
+    const p = View.proj(o.x, o.y, 0);
+    if (!p || p.depth > FAR || p.depth < 34) continue;
+    if (p.sx < -p.s * 90 || p.sx > W + p.s * 90) continue;
+    _items.push({ d: p.depth, k: 0, o, p });
+  }
+  for (const car of Game.cars) { const p = View.proj(car.x, car.y, 0); if (p && p.depth < FAR) _items.push({ d: p.depth, k: 1, o: car }); }
+  for (const o of World.coins) {
+    if (!o.on) continue;
+    const p = View.proj(o.x, o.y, 5 + Math.sin(t * 4 + o.ph) * 1.5);
+    if (p && p.depth < 700 && p.sx > -20 && p.sx < W + 20) _items.push({ d: p.depth, k: 2, o, p });
+  }
+  for (const f of World.flags) { const p = View.proj(f.x, f.y, 0); if (p && p.depth < 800 && p.sx > -40 && p.sx < W + 40) _items.push({ d: p.depth, k: 3, o: f, p }); }
+  _items.sort((a, b) => b.d - a.d);
+  for (const it of _items) {
+    if (it.k === 0) { drawStatic3(c, it.o, it.p); if (it.o === World.stand) drawSpectators3(c, t); }
+    else if (it.k === 1) drawCar3(c, it.o, t);
+    else if (it.k === 2) drawCoin3(c, it.o, it.p, t);
+    else drawFlag3(c, it.o, it.p, t);
+  }
+  Parts.draw3(c, 1);
+  for (const p of Fx.popups) {
+    const q = p.follow ? View.proj(p.follow.x, p.follow.y, p.follow.z + 30 + p.t * 14) : View.proj(p.x, p.y, 34 + p.t * 18);
+    if (!q) continue;
+    if (p.t > 0.85 && Math.floor(p.t * 20) % 2) continue;
+    const k = p.t < 0.15 ? easeOutBack(p.t / 0.15) : 1;
+    drawText(c, p.text, q.sx, q.sy - 8, { align: 'center', color: p.col, scale: p.big && k > 0.6 ? 2 : 1, outline: '#160f24' });
+  }
+  View.yaw = saveYaw; View.hz = saveZ; View.setDir();
+}
+
+// particles seen through the camera
+Parts.draw3 = function (c, layer) {
+  for (const p of this.list) {
+    const low = p.type === 'dust' || p.type === 'ring' || p.type === 'leaf';
+    if ((layer === 0) !== low) continue;
+    const q = View.proj(p.x, p.y, p.z);
+    if (!q || q.depth > 700 || q.sx < -40 || q.sx > W + 40 || q.sy < -40 || q.sy > H + 40) continue;
+    const t = 1 - p.life / p.max, s = q.s, sx = Math.round(q.sx), sy = Math.round(q.sy);
+    const px = Math.max(1, Math.round(s * 0.7));
+    switch (p.type) {
+      case 'spark': {
+        const r = View.proj(p.px, p.py, p.pz);
+        c.globalCompositeOperation = 'lighter';
+        c.strokeStyle = p.col; c.lineWidth = Math.max(1, Math.round(s * 0.5));
+        c.beginPath(); c.moveTo(sx + 0.5, sy + 0.5); c.lineTo(r ? Math.round(r.sx) + 0.5 : sx + 0.5, r ? Math.round(r.sy) + 0.5 : sy + 0.5); c.stroke();
+        c.fillStyle = '#ffffff'; c.fillRect(sx, sy, px, px);
+        c.globalCompositeOperation = 'source-over';
+        break;
+      }
+      case 'flame': {
+        c.globalCompositeOperation = 'lighter';
+        const cols = p.col || ['#fff7b0', '#ffd23a', '#ff7a1a', '#d8301c'];
+        c.fillStyle = cols[Math.min(cols.length - 1, (t * cols.length) | 0)];
+        const z = Math.max(1, Math.round(p.size * (1 - t * 0.6) * s * 0.6));
+        c.fillRect(sx - (z >> 1), sy - (z >> 1), z, z);
+        c.globalCompositeOperation = 'source-over';
+        break;
+      }
+      case 'smoke': case 'dust': {
+        const r = Math.min(26, Math.max(1, Math.round(p.size * (0.6 + t * 1.2) * s * 0.6)));
+        c.globalAlpha = (1 - t) * (p.alpha || 0.55);
+        c.drawImage(disc(r, p.col), sx - r, sy - r);
+        c.globalAlpha = 1;
+        break;
+      }
+      case 'debris': c.fillStyle = p.col; c.fillRect(sx, sy, px * 2, px); break;
+      case 'leaf': c.fillStyle = p.col; c.fillRect(sx, sy, px, px); break;
+      case 'confetti': {
+        c.fillStyle = p.col;
+        const ph = Math.sin(p.life * 14 + p.size * 3);
+        if (ph > 0.3) c.fillRect(sx, sy, px * 2, px); else if (ph > -0.3) c.fillRect(sx, sy, px, px); else c.fillRect(sx, sy, px, px * 2);
+        break;
+      }
+      case 'star': {
+        c.globalCompositeOperation = 'lighter';
+        c.fillStyle = p.col;
+        const z = (t < 0.5 ? 2 : 1) * px;
+        c.fillRect(sx - z, sy, z * 2 + 1, Math.max(1, px >> 1) || 1); c.fillRect(sx, sy - z, Math.max(1, px >> 1) || 1, z * 2 + 1);
+        c.globalCompositeOperation = 'source-over';
+        break;
+      }
+      case 'ring': {
+        const r = Math.max(2, Math.round((p.size * easeOutCubic(t) + 2) * s));
+        if (r > 120) break;
+        c.globalAlpha = 1 - t;
+        c.drawImage(ringImg(r, p.col, 0.4), sx - r - 1, sy - Math.round(r * 0.4) - 1);
+        c.globalAlpha = 1;
+        break;
+      }
+      case 'splash': c.fillStyle = t < 0.5 ? '#e8f8ff' : '#7cc6ff'; c.fillRect(sx, sy, px, px * 2); break;
+      case 'coin': c.fillStyle = '#7a4a00'; c.fillRect(sx - px, sy - px, px * 3, px * 3); c.fillStyle = '#ffd23a'; c.fillRect(sx, sy, px, px); break;
+    }
+  }
+};
+
+// boost speed lines streaming out from the vanishing point
+function drawSpeedLines3(c, dt) {
+  const L = Fx.lines;
+  if (Fx.speedLines > 0) for (let i = 0; i < 4; i++) { const a = Math.random() * TAU; L.push({ a, r: rand(30, 90), v: rand(500, 800), life: 0.3, len: rand(10, 26) }); }
+  const cx = W / 2, cy = View.yh + (H - View.yh) * 0.25;
+  c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 1; c.beginPath();
+  for (let i = L.length - 1; i >= 0; i--) {
+    const l = L[i];
+    l.life -= dt; l.r += l.v * dt;
+    if (l.life <= 0 || l.r > W) { L.splice(i, 1); continue; }
+    const ca = Math.cos(l.a), sa = Math.sin(l.a);
+    c.moveTo(Math.round(cx + ca * l.r) + 0.5, Math.round(cy + sa * l.r * 0.7) + 0.5);
+    c.lineTo(Math.round(cx + ca * (l.r + l.len)) + 0.5, Math.round(cy + sa * (l.r + l.len) * 0.7) + 0.5);
+  }
+  c.stroke();
+}
 
 // ============================================================
 //  game flow: loading -> title -> car select -> race -> results
@@ -2795,11 +3080,11 @@ function brickButton(c, x, y, w, h, label, col, fn, opt = {}) {
 }
 
 const STEP = 1 / 120;
-const TIPS = ['드리프트 버튼을 누른 채 꺾으면 불꽃 색이 바뀌어요!', '보라색 불꽃에서 손을 떼면 울트라 부스트!', '점프대에서 드리프트를 누르면 공중 트릭!', '금색 스터드를 모으면 조금씩 더 빨라져요', '출발 신호 직전에 엑셀을 누르면 로켓 스타트!', '노란 화살표 패드를 밟으면 부스트!'];
+const TIPS = ['드리프트 버튼을 누른 채 꺾으면 불꽃 색이 바뀌어요!', '보라색 불꽃에서 손을 떼면 울트라 부스트!', '점프대에서 드리프트를 누르면 공중 트릭!', '금색 스터드를 모으면 조금씩 더 빨라져요', '출발 신호 직전에 드리프트 버튼을 누르면 로켓 스타트!', '노란 화살표 패드를 밟으면 부스트!'];
 
 const Game = {
   mode: 'loading', t: 0, cars: [], player: null, race: null, paused: false, acc: 0, slowmo: 0,
-  cam: { x: MW / 2, y: MH / 2 }, order: [], results: null, tip: 0,
+  order: [], results: null, tip: 0,
   sel: { idx: 0, yaw: -0.7, vyaw: 0, drag: null, slide: 0, slideDir: 0, cache: new Map(), cacheScale: 0 },
   load: { p: 0, msg: '', gen: null, done: false, err: null },
   // ---------- loading ----------
@@ -2810,11 +3095,20 @@ const Game = {
     const rng = makeRng(20261202);
     Track.bake(rng); this.load.msg = msgs[2]; yield 0.22;
     World.buildScenery(rng); this.load.msg = msgs[3]; yield 0.36;
-    World.map = Track.paint(rng, World.statics); World.mapCtx = g2d(World.map); yield 0.5;
-    Track.buildCollision(World.statics); yield 0.54;
-    Track.buildRacingLine(); yield 0.58;
+    const map = Track.paint(rng, World.statics); yield 0.46;
+    Track.buildCollision(World.statics); yield 0.5;
+    Track.buildRacingLine(); yield 0.53;
     World.setupTrackItems();
-    World.mapClean = newCanvas(MW, MH); g2d(World.mapClean).drawImage(World.map, 0, 0);
+    // the jump ramp and the boost pads become part of the ground texture
+    const mc = g2d(map), rt = World.ramp.top;
+    mc.drawImage(rt.c, Math.round(World.ramp.x - rt.ox), Math.round(World.ramp.y - rt.oy));
+    for (const pd of World.pads) mc.drawImage(pd.frames.frames[0], Math.round(pd.x - pd.frames.R), Math.round(pd.y - pd.frames.R));
+    Tex.build(map); Tex.setupPads(World.pads);
+    map.width = 1; map.height = 1;
+    yield 0.56;
+    buildBackdrop(rng);
+    let nb = 0;
+    for (const _ of World.genBills()) { nb++; if (nb % 3 === 0) yield 0.56 + Math.min(0.06, nb * 0.0006); }
     World.sparkles = [];
     for (let n = 0; n < 4000 && World.sparkles.length < 260; n++) {
       const x = rng() * MW, y = rng() * MH;
@@ -2845,7 +3139,7 @@ const Game = {
   },
   // ---------- races ----------
   newRace(selIdx, attract) {
-    World.mapCtx.drawImage(World.mapClean, 0, 0);
+    Tex.reset();
     World.resetItems();
     Fx.clear();
     const diff = DIFFS[Store.data.diff] || DIFFS[1];
@@ -2881,17 +3175,16 @@ const Game = {
     this.race = race;
     if (!attract) {
       const p = cars[0];
-      const sStart = p.s + 1400;
-      race.camPath = { s0: sStart, s1: p.s };
+      race.camPath = { s0: p.s - 620, s1: p.s };
       Hud.show(TrackDef.name, LAPS + '바퀴 · ' + diff.name, '#ffd23a', 2.3, false);
       EngineSnd.start(p.def);
       Music.play('menu');
     }
     this.order = cars.slice();
     this.rank();
-    const fp = attract ? cars[0] : this.player;
-    this.cam.x = fp.x; this.cam.y = fp.y;
-    if (!attract) { const p0 = Track.at(race.camPath.s0); this.cam.x = p0.x; this.cam.y = p0.y; }
+    View.layout();
+    if (attract) { this.droneS = Track.L - 260; View.drone(this.droneS, 64, 0, true); }
+    else { const p0 = Track.at(race.camPath.s0); View.x = p0.x; View.y = p0.y; View.yaw = p0.a; View.target = this.player; }
     this.acc = 0; this.slowmo = 0; this.results = null; this.paused = false;
   },
   onLap(car) {
@@ -2946,7 +3239,7 @@ const Game = {
       const np = i + 1;
       if (c.player && c.place_ && np !== c.place_ && R.go && !c.finished) {
         Sfx.overtake(np < c.place_); Hud.posPulse = 1;
-        if (np < c.place_ && this.t - (this.lastPass || 0) > 0.8) { this.lastPass = this.t; Fx.popup(np === 1 ? '1등이다!' : '추월!', c.x, c.y - 34, np === 1 ? '#ffd23a' : '#7dff6a'); }
+        if (np < c.place_ && this.t - (this.lastPass || 0) > 0.8) { this.lastPass = this.t; Fx.popup(np === 1 ? '1등이다!' : '추월!', c.x, c.y, np === 1 ? '#ffd23a' : '#7dff6a', false, c); }
       }
       c.place_ = np;
     });
@@ -2968,20 +3261,17 @@ const Game = {
   },
   playerControl(car, dt) {
     const d = Input.drive, c = car.ctrl;
-    let steer, throttle;
-    if (d.dirMode) {
-      if (d.mag > 0.22) {
-        let want = d.ang;
-        const err = angDiff(car.h, want);
-        steer = clamp(err * 2.4, -1, 1);
-        throttle = 1;
-        if (Math.abs(err) > 2.4 && car.fwdSpeed < 20) { throttle = 0; c.brake = true; }
-      } else { steer = 0; throttle = 0; }
-    } else { steer = d.steer; throttle = d.throttle; }
-    c.steer += (steer - c.steer) * Math.min(1, dt * 16);
-    if (Math.abs(steer) > 0.95 && Math.abs(c.steer) > 0.9) c.steer = steer;
-    c.throttle = car.burnT > 0 ? 0 : throttle;
-    c.brake = d.brake || (d.dirMode && d.mag > 0.22 && Math.abs(angDiff(car.h, d.ang)) > 2.4 && car.fwdSpeed < 20);
+    let steer = d.steer;
+    // smart steering: with no input the car keeps to the road (easy: strong, normal: light)
+    const assist = [0.55, 0.25, 0][Store.data.diff] || 0;
+    if (assist && Math.abs(steer) < 0.05 && !car.driftOn && car.z <= 0) {
+      const ta = Track.pts[(car.si + 8) % Track.N].a;
+      const want = ta + clamp(-car.lat / RH, -1, 1) * 0.35;
+      steer = clamp(angDiff(car.h, want) * 2, -assist, assist);
+    }
+    c.steer += clamp(steer - c.steer, -7 * dt, 7 * dt);
+    c.brake = d.brake;
+    c.throttle = car.burnT > 0 || d.brake ? 0 : 1;
     c.drift = d.drift; c.driftHit = d.driftHit;
   },
   raceStep(dt) {
@@ -2995,7 +3285,7 @@ const Game = {
       const now = Math.ceil(R.countdown);
       if (now !== prev && now > 0) { Sfx.count(now); Hud.show(String(now), null, now === 1 ? '#ffd23a' : '#ff5a4a', 0.9); }
       const d = Input.drive;
-      const gas = d.dirMode ? d.mag > 0.22 : d.throttle > 0;
+      const gas = d.drift || d.throttleKey;
       // rocket start: press within the last 0.55s; holding since before 1.05s = wheelspin
       if (gas) { if (!R.gasHeld) { R.gasHeld = true; R.gasStart = R.countdown; } } else R.gasHeld = false;
       this.player.burnT = gas && R.countdown > 0 ? 0.01 : 0;
@@ -3004,8 +3294,8 @@ const Game = {
         Sfx.go(); Hud.show('출발!', null, '#7dff6a', 1.0);
         Music.play('race');
         const p = this.player;
-        if (R.gasHeld && R.gasStart <= 0.55) { p.boost(1.0, 2, 'rocket'); Fx.popup('로켓 스타트!', p.x, p.y - 30, '#ffd23a', true); }
-        else if (R.gasHeld && R.gasStart > 1.05) { p.burnT = 0.8; Fx.popup('앗, 너무 일찍!', p.x, p.y - 30, '#ff9a8a', true); }
+        if (R.gasHeld && R.gasStart <= 0.55) { p.boost(1.0, 2, 'rocket'); Fx.popup('로켓 스타트!', p.x, p.y, '#ffd23a', true, p); }
+        else if (R.gasHeld && R.gasStart > 1.05) { p.burnT = 0.8; Fx.popup('앗, 너무 일찍!', p.x, p.y, '#ff9a8a', true, p); }
         else p.burnT = 0;
         for (const car of this.cars) if (!car.player && Math.random() < 0.15 + (car.skillBase - 0.84) * 1.5) car.boost(0.7, 1, 'rocket');
       }
@@ -3040,7 +3330,7 @@ const Game = {
     const R = this.race;
     if (!R.attract && Input.menu.pause && R.phase !== 'done') { this.setPaused(!this.paused); return; }
     if (this.paused) { this.updatePause(); EngineSnd.update(this.player, false); return; }
-    if (!R.attract && R.phase === 'intro' && R.introT > 0.3 && (Input.menu.ok || Input.tapQueue.some(t => t.type === 'down') || Input.stick || Input.driftId !== null)) R.introT = R.introDur;
+    if (!R.attract && R.phase === 'intro' && R.introT > 0.3 && (Input.menu.ok || Input.tapQueue.some(t => t.type === 'down') || Input.anyDriveTouch())) R.introT = R.introDur;
     if (Input.hit('KeyR') && this.player && R.go && !this.player.finished) this.player.respawn();
     let sdt = dt * (this.timeScale || 1);
     if (this.slowmo > 0) { this.slowmo -= dt; sdt *= 0.35; }
@@ -3070,29 +3360,14 @@ const Game = {
   },
   updateCam(dt) {
     const R = this.race;
-    let tx, ty;
     if (R && !R.attract && R.phase === 'intro') {
       const k = easeInOut(clamp(R.introT / R.introDur, 0, 1));
-      let s0 = R.camPath.s0, s1 = R.camPath.s1;
-      if (s0 - s1 > Track.L / 2) s0 -= Track.L;
-      const p = Track.at(lerp(s0, s1 + 0.001, k));
-      tx = p.x; ty = p.y;
-      this.cam.x = tx; this.cam.y = ty;
+      View.fly(lerp(R.camPath.s0, R.camPath.s1 - View.dist, k), lerp(110, View.h0, k), dt);
+      View.target = this.player;
       return;
     }
     const target = this.player || this.order[0] || this.cars[0];
-    if (!target) return;
-    const look = this.player ? 0.32 : 0.25;
-    tx = target.x + clamp(target.vx * look, -W * 0.25, W * 0.25);
-    ty = target.y + clamp(target.vy * look, -H * 0.22, H * 0.22) - 10;
-    const k = 1 - Math.exp(-6 * dt);
-    this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k;
-  },
-  camView() {
-    const sh = Fx.shake;
-    let cx = Math.round(this.cam.x - W / 2 + (Math.random() - 0.5) * 2 * sh), cy = Math.round(this.cam.y - H / 2 + (Math.random() - 0.5) * 2 * sh);
-    cx = clamp(cx, 0, MW - W); cy = clamp(cy, 0, MH - H);
-    return [cx, cy];
+    if (target) View.follow(target, dt, false);
   },
   setPaused(v) {
     this.paused = v; this.pauseSel = 0;
@@ -3147,11 +3422,9 @@ const Game = {
     while (this.acc >= STEP && n < 16) { this.raceStep(STEP); this.acc -= STEP; n++; }
     for (const car of this.cars) Fx.carTick(car, dt);
     Parts.update(dt); Fx.update(dt);
-    // camera hops between racers
-    const idx = Math.floor(this.titleT / 7) % this.cars.length;
-    const target = this.cars[idx];
-    const k = 1 - Math.exp(-2.5 * dt);
-    this.cam.x += (target.x + target.vx * 0.3 - this.cam.x) * k; this.cam.y += (target.y + target.vy * 0.3 - this.cam.y) * k;
+    // camera drone glides along the track while the racers pass by
+    this.droneS = (this.droneS === undefined ? Track.pts[0].s - 260 : this.droneS) + dt * 95;
+    View.drone(this.droneS, 64, dt, false);
     const tapped = Input.tapQueue.some(t => t.type === 'down' && !t.used);
     if ((Input.menu.ok || tapped) && this.titleT > 0.6) { Sfx.select(); this.toSelect(); }
   },
@@ -3196,10 +3469,13 @@ const Game = {
     c.imageSmoothingEnabled = false;
     if (this.mode === 'loading') { drawLoading(c, this.t); return; }
     if (this.mode === 'title' || this.mode === 'race') {
-      const [cx, cy] = this.camView();
-      drawWorld(c, cx, cy, this.t);
+      NearQ.budget = 6;
+      const R = this.race;
+      if (R && !R.attract && (R.phase === 'intro' || R.phase === 'count') && this.player) NearQ.warm(this.player.def, 8);
+      Tex.animatePads(this.t);
+      drawWorld3(c, this.t, dt);
       if (this.mode === 'race') {
-        if (Fx.speedLines > 0 || Fx.lines.length) drawSpeedLines(c, this.player, dt);
+        if (Fx.speedLines > 0 || Fx.lines.length) drawSpeedLines3(c, dt);
         if (Fx.flash > 0) { c.globalAlpha = Math.min(0.8, Fx.flash); c.fillStyle = Fx.flashCol; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
         if (this.race.phase === 'count' || this.race.phase === 'intro') drawStartLights(c, this.race, this.t);
         if (this.race.phase !== 'done') Hud.draw(c, this.t);
@@ -3224,7 +3500,7 @@ function drawStartLights(c, R, t) {
     if (on) { c.fillStyle = '#ffb3a8'; c.fillRect(lx - 3, ly - 3, 2, 2); }
   }
   if (R.phase === 'intro') drawText(c, '화면을 누르면 바로 출발 준비!', W / 2, y + bh + 4, { font: 'm9', align: 'center', color: '#ffffff' });
-  else if (R.countdown < 1.3) drawText(c, '지금 엑셀! 로켓 스타트', W / 2, y + bh + 4, { font: 'm9', align: 'center', color: Math.floor(t * 8) % 2 ? '#ffd23a' : '#ffffff' });
+  else if (R.countdown < 1.3) drawText(c, Input.touch ? '지금 드리프트 버튼! 로켓 스타트' : '지금 Space! 로켓 스타트', W / 2, y + bh + 4, { font: 'm9', align: 'center', color: Math.floor(t * 8) % 2 ? '#ffd23a' : '#ffffff' });
 }
 
 // ---------- loading ----------
@@ -3489,7 +3765,7 @@ function drawPause(c, t) {
     brickButton(c, W / 2 - bw / 2, y, bw, bh, label, i === 0 ? '#2e8f3e' : '#3b4a8a', fn, { font: 'm9', focus: !Input.touch && Game.pauseSel === i });
     y += bh + gap;
   });
-  if (!Input.touch) drawText(c, '방향키 ← → 운전 · ↑ 엑셀 · ↓ 브레이크 · Space 드리프트 · R 코스 복귀', W / 2, H - 12, { font: 's7', align: 'center', color: '#c8d0ff', outline: null });
+  if (!Input.touch) drawText(c, '← → 운전 · 엑셀 자동 · ↓ 브레이크 · Space 드리프트 · R 코스 복귀', W / 2, H - 12, { font: 's7', align: 'center', color: '#c8d0ff', outline: null });
 }
 
 // ---------- rename box (real text input, works with Korean IME) ----------
@@ -3552,7 +3828,7 @@ function boot(hot) {
       if (Snd.ok) Snd.ctx.suspend().catch(() => {});
     } catch (e) { /* ignore */ }
   };
-  if (/[?&]test/.test(location.search)) window.__br = { Game, Track, World, Input, Store, Hud, Fx, Parts, CAR_DEFS, UI, NameBox };
+  if (/[?&]test/.test(location.search)) window.__br = { Game, Track, World, Input, Store, Hud, Fx, Parts, CAR_DEFS, UI, NameBox, View, Tex, NearQ };
   try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(() => JSON.parse(JSON.stringify(Store.data))); } catch (e) { /* not in a host */ }
   let last = performance.now();
   const frame = now => {
