@@ -70,7 +70,21 @@ GitHub Pages로 올리려면 저장소의 Settings → Pages에서 이 브랜치
 
 ## 브릭 레이서 (`brick-racer/index.html`)
 
-아이가 레고로 만든 차 두 대(노랑·주황 줄무늬 기둥에 파랑·하양 지붕을 얹은 **타이거 밴**, 미니피규어가 서서 모는 하얀 버기 **화이트 썬더**)로 달리는 도트 레이싱 게임입니다. 트랙 1개(스터드 밸리 서킷, 3바퀴)에 컴퓨터 차 5대와 경주합니다.
+아이가 레고로 만든 차 두 대(양옆이 뚫린 긴 차체에 노랑·주황 줄무늬 기둥, 파랑·하양·파랑 지붕을 얹고 앞면에 빨강·연두 블록을 넣은 **타이거 밴**, 미니피규어가 서서 모는 하얀 버기 **화이트 썬더**)로 달리는 도트 레이싱 게임입니다. 트랙 1개(스터드 밸리 서킷, 3바퀴)에 컴퓨터 차 5대와 경주합니다.
+
+### 안드로이드 앱 (`brick-racer/BrickRacer.apk`)
+
+같은 게임을 전체 화면·가로 고정으로 실행하는 안드로이드 앱입니다(Android 5.0 이상, 인터넷 권한 없음). 휴대폰에서 APK를 내려받아 열고, "출처를 알 수 없는 앱 설치"를 허용하면 설치됩니다. 뒤로 버튼은 일시정지(레이스 중) 또는 이전 화면으로 가기이고, 타이틀에서 누르면 앱이 닫힙니다.
+
+`brick-racer/android/`는 앱 소스입니다(WebView 하나로 `assets/index.html`을 띄움). Ubuntu 패키지만으로 다시 만들 수 있습니다:
+
+```bash
+sudo apt-get install aapt apksigner zipalign dalvik-exchange android-sdk-platform-23
+keytool -genkeypair -keystore my.jks -alias brickracer -keyalg RSA -keysize 2048 -validity 10950
+brick-racer/android/build.sh brick-racer/index.html my.jks <키 비밀번호> BrickRacer.apk
+```
+
+서명 키는 저장소에 넣지 않았습니다. 다른 키로 서명한 새 버전은 기존 앱을 지운 뒤 설치해야 합니다(기록 초기화).
 
 | 조작 | 키보드 | 터치 |
 | --- | --- | --- |
