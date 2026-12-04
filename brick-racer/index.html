@@ -77,7 +77,7 @@ function fmtTime(t) {
 
 const Store = {
   key: 'brick-racer-v1',
-  data: { car: 0, diff: 0, names: [null, null], best: {}, muted: false, music: true, ctrl: 'stick' },
+  data: { car: 0, diff: 0, names: [null, null], best: {}, muted: false, music: true, ctrl: 'stick', track: 0 },
   load(extra) {
     try { const s = localStorage.getItem(this.key); if (s) Object.assign(this.data, JSON.parse(s)); } catch (e) { /* private mode */ }
     if (extra && typeof extra === 'object') { for (const k in this.data) if (extra[k] !== undefined) this.data[k] = extra[k]; }
@@ -249,6 +249,7 @@ defCol('purple', '#8d47d9'); defCol('pink', '#ff70b0'); defCol('silver', '#e2e7e
 defCol('cream', '#fff1c9'); defCol('navy', '#24306b');
 defCol('glass', '#d4f1ff', 0.30); defCol('smoke', '#353a48', 0.58);
 defCol('tred', '#ff3b2b', 0.85); defCol('tyel', '#fff07a', 0.9); defCol('tblue', '#7fd8ff', 0.6);
+defCol('cryst', '#7ff0ff', 0.72); defCol('crystp', '#d98cff', 0.72); defCol('gold', '#e8b730');
 
 class Vox {
   constructor(x0, x1, y0, y1, ztop) {
@@ -819,6 +820,103 @@ function buildStartLights() {
   return m;
 }
 
+// ---------- space scenery ----------
+function buildDome(seed) {
+  const m = new Vox(-46, 46, -46, 46, 64);
+  m.cylZ(0, 0, 0, 3.2, 45, C.lgray);
+  m.fill(-41, -41, 3.2, 41, 41, 45, (x, y, z) => {
+    const d = Math.hypot(x, y, z - 3.2);
+    if (d > 41) return 0;
+    if (z > 16 && z < 23) return C.tblue;
+    return (Math.floor(Math.atan2(y, x) / (TAU / 12) + 12) % 2 && z < 16) ? C.white : C.white;
+  });
+  m.box(-8, 30, 3.2, 8, 44, 20.8, C.dgray);              // airlock door facing south
+  m.box(-9, 30, 20.8, 9, 44, 24, C.blue);
+  m.cylZ(0, 0, 44, 58, 1.6, C.lgray);                    // antenna with a red light
+  m.box(-2, -2, 58, 2, 2, 61, C.tred);
+  return m;
+}
+function buildAntenna() {
+  const m = new Vox(-34, 34, -34, 34, 112);
+  m.box(-10, -10, 0, 10, 10, 6.4, C.dgray);
+  m.cylZ(0, 0, 6.4, 74, 2.6, C.lgray);
+  const cx = 4, cz = 82, nx = 0.7071, nz = 0.7071;
+  m.fill(-32, -32, 58, 32, 32, 106, (x, y, z) => {
+    const rx = x - cx, rz = z - cz;
+    const along = rx * nx + rz * nz;
+    const px = rx - along * nx, pz = rz - along * nz;
+    const rr = Math.hypot(px, y, pz);
+    if (rr > 25) return 0;
+    const curve = (rr * rr) / 95;
+    if (Math.abs(along - curve) < 1.7) return rr < 3.2 ? C.dgray : C.white;
+    if (rr < 1.6 && along > curve && along < 16) return C.lgray;   // feed horn arm
+    return 0;
+  });
+  m.box(cx + 10, -1.6, cz + 9, cx + 14, 1.6, cz + 13, C.tred);
+  return m;
+}
+function buildRocket() {
+  const m = new Vox(-30, 30, -30, 30, 168);
+  m.box(-26, -26, 0, 26, 26, 6.4, C.dgray);
+  m.fill(-27, -27, 6.4, 27, 27, 8, (x, y) => (Math.floor((x + y + 400) / 6) % 2 ? C.yellow : C.black));
+  m.cylZ(0, 0, 8, 16, 6.5, C.dgray);                                         // engine bell
+  m.cylZ(0, 0, 16, 120, 10, (x, y, z) => (Math.hypot(x, y) > 10 ? 0 : (z > 92 && z < 99) || (z > 38 && z < 44) ? C.red : C.white));
+  m.box(-3, 7, 100, 3, 11, 107, C.tblue);                                    // window
+  m.fill(-10, -10, 120, 10, 10, 152, (x, y, z) => (Math.hypot(x, y) <= 10 * (1 - (z - 120) / 32) ? C.red : 0));
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    m.fill(-26, -26, 14, 26, 26, 46, (x, y, z) => {
+      const t = x * dx + y * dy, perp = Math.abs(x * dy - y * dx);
+      return perp < 1.8 && t > 8 && t < 10 + (46 - z) * 0.42 ? C.red : 0;
+    }, true);
+  }
+  return m;
+}
+function buildMoonRock(seed) {
+  const r = makeRng(seed);
+  const m = new Vox(-32, 32, -32, 32, 40);
+  const blobs = [];
+  for (let k = 0; k < 4; k++) blobs.push([(r() - 0.5) * 24, (r() - 0.5) * 24, 4 + r() * 10, 9 + r() * 9]);
+  m.fill(-30, -30, 0, 30, 30, 36, (x, y, z) => {
+    for (const [bx, by, bz, rad] of blobs) {
+      if (Math.hypot(x - bx, y - by, (z - bz) * 1.25) <= rad) {
+        const n = r();
+        return n < 0.12 ? C.dgray : z > bz + rad * 0.35 ? C.lgray : C.mgray;
+      }
+    }
+    return 0;
+  });
+  return m;
+}
+function buildCrystal(seed) {
+  const r = makeRng(seed);
+  const m = new Vox(-26, 26, -26, 26, 72);
+  m.fill(-14, -14, 0, 14, 14, 6, (x, y) => (Math.hypot(x, y) < 13 ? C.dgray : 0));
+  const col = r() < 0.5 ? C.cryst : C.crystp;
+  for (let k = 0; k < 6; k++) {
+    const bx = (r() - 0.5) * 16, by = (r() - 0.5) * 16, tx = (r() - 0.5) * 0.5, ty = (r() - 0.5) * 0.5;
+    const h = 24 + r() * 42, rad = 5 + r() * 4;
+    m.fill(-26, -26, 3, 26, 26, h + 3, (x, y, z) => {
+      const cx = bx + tx * z, cy = by + ty * z;
+      return Math.hypot(x - cx, y - cy) < rad * (1 - z / (h * 1.12)) ? col : 0;
+    });
+  }
+  return m;
+}
+function buildAstronaut() {
+  const m = new Vox(-16, 16, -16, 16, 48);
+  minifig(m, 0, 0, 0, { legs: C.white, torso: C.white, arms: C.white, helmet: C.white, visor: C.gold, torsoMark: C.blue });
+  m.box(-9, -6, 18, -4, 6, 30, C.lgray);                   // air pack
+  return m;
+}
+function buildLightPost() {
+  const m = new Vox(-12, 12, -12, 12, 52);
+  m.box(-6, -6, 0, 6, 6, 3.2, C.dgray);
+  m.cylZ(0, 0, 3.2, 40, 2, C.lgray);
+  m.box(-4, -4, 40, 4, 4, 47, C.cryst);
+  m.box(-5, -5, 47, 5, 5, 48.6, C.dgray);
+  return m;
+}
+
 // ============================================================
 //  track: spline centreline, baked baseplate map, surfaces,
 //  collision distance field, racing line + speed profile
@@ -832,51 +930,123 @@ const DS = 4;           // centreline sample spacing (px)
 
 const SURF = { GRASS: 0, ROAD: 1, CURB: 2, SAND: 3, WATER: 4, BRIDGE: 5, WALL: 6, LINE: 7, CURBW: 8, DIRT: 9 };
 
-const TrackDef = {
-  name: '스터드 밸리 서킷',
-  ctrl: [
-    [470, 1340], [760, 1340], [1050, 1340], [1340, 1340], [1560, 1306], [1700, 1190], [1752, 1030],
-    [1690, 905], [1752, 800], [1790, 640], [1772, 470], [1820, 330], [1760, 196], [1640, 168], [1560, 250],
-    [1548, 400], [1470, 528], [1330, 590], [1180, 560], [1040, 618], [880, 600], [740, 500], [640, 360],
-    [500, 240], [330, 250], [214, 380], [210, 560], [300, 700], [420, 810], [420, 960], [320, 1060],
-    [262, 1180], [300, 1296]
-  ],
-  river: [[958, -20], [972, 200], [948, 420], [962, 610], [960, 760], [966, 880]],
-  pond: [966, 960, 104, 66],
-  lake: [372, 520, 92, 120],
-  sand: [
-    [[1650, 104], [1810, 84], [1900, 170], [1910, 330], [1868, 380], [1850, 260], [1790, 160]],
-    [[1600, 1380], [1720, 1300], [1800, 1180], [1830, 1250], [1760, 1380], [1640, 1420]]
-  ],
-  tireWalls: [
-    [[1700, 70], [1830, 66], [1930, 150], [1950, 330], [1930, 410]],
-    [[1870, 1150], [1880, 1290], [1800, 1430]]
-  ],
-  padsAt: [[960, 1340], [1150, 1340], [228, 470], [1789, 620]],
-  rampAt: [1014, 614],
-  coinsAt: [[620, 1340, 0], [1250, 1340, -18], [1735, 1080, -14], [1728, 810, 16], [1595, 190, 20], [1420, 556, 0], [820, 560, -16], [420, 236, 14], [236, 650, -16], [380, 900, 18], [278, 1220, 0]],
-  startAt: [880, 1340]
+// two tracks; TrackDef points at the one that is loaded
+const TRACKS = [
+  {
+    id: 'meadow', theme: 'meadow', name: '스터드 밸리 서킷', desc: '숲속 바닥판 · 강 위 점프대', seed: 20261202, grav: 720, music: 'race',
+    fog: [134, 186, 122], outside: [79, 163, 68],
+    ctrl: [
+      [470, 1340], [760, 1340], [1050, 1340], [1340, 1340], [1560, 1306], [1700, 1190], [1752, 1030],
+      [1690, 905], [1752, 800], [1790, 640], [1772, 470], [1820, 330], [1760, 196], [1640, 168], [1560, 250],
+      [1548, 400], [1470, 528], [1330, 590], [1180, 560], [1040, 618], [880, 600], [740, 500], [640, 360],
+      [500, 240], [330, 250], [214, 380], [210, 560], [300, 700], [420, 810], [420, 960], [320, 1060],
+      [262, 1180], [300, 1296]
+    ],
+    water: [{ e: [966, 960, 104, 66, 0] }, { e: [372, 520, 92, 120, 0.3] }, { line: [[958, -20], [972, 200], [948, 420], [962, 610], [960, 760], [966, 880]], w: 46 }],
+    sand: [
+      [[1650, 104], [1810, 84], [1900, 170], [1910, 330], [1868, 380], [1850, 260], [1790, 160]],
+      [[1600, 1380], [1720, 1300], [1800, 1180], [1830, 1250], [1760, 1380], [1640, 1420]]
+    ],
+    tireWalls: [
+      [[1700, 70], [1830, 66], [1930, 150], [1950, 330], [1930, 410]],
+      [[1870, 1150], [1880, 1290], [1800, 1430]]
+    ],
+    padsAt: [[960, 1340], [1150, 1340], [228, 470], [1789, 620]],
+    rampAt: [1014, 614],
+    coinsAt: [[620, 1340, 0], [1250, 1340, -18], [1735, 1080, -14], [1728, 810, 16], [1595, 190, 20], [1420, 556, 0], [820, 560, -16], [420, 236, 14], [236, 650, -16], [380, 900, 18], [278, 1220, 0]],
+    startAt: [880, 1340]
+  },
+  {
+    id: 'space', theme: 'space', name: '우주 기지 서킷', desc: '달 바닥판 · 크레이터 · 둥실 점프', seed: 4242, grav: 430, music: 'space',
+    fog: [34, 38, 66], outside: [146, 150, 162],
+    ctrl: [
+      [520, 210], [820, 210], [1120, 210], [1420, 210], [1650, 250], [1810, 390], [1860, 580], [1770, 740],
+      [1850, 900], [1840, 1080], [1730, 1240], [1540, 1320], [1260, 1330], [980, 1330], [720, 1320], [480, 1360],
+      [300, 1280], [220, 1100], [280, 920], [440, 820], [640, 800], [790, 700], [740, 540], [560, 460],
+      [360, 430], [230, 330], [300, 220]
+    ],
+    water: [{ e: [1270, 760, 300, 215, 0.15] }, { line: [[1190, 960], [1150, 1150], [1122, 1330], [1110, 1570]], w: 56 }],
+    sand: [
+      [[1600, 92], [1800, 120], [1930, 260], [1962, 430], [1905, 448], [1842, 300], [1700, 186]],
+      [[118, 252], [196, 140], [300, 108], [262, 180], [182, 300], [172, 420], [108, 404]]
+    ],
+    tireWalls: [
+      [[1640, 58], [1846, 86], [1996, 250], [2016, 470]],
+      [[76, 250], [168, 96], [330, 66]]
+    ],
+    padsAt: [[1250, 210], [1430, 1325], [236, 1010]],
+    rampAt: [1200, 1330],
+    coinsAt: [[700, 210, 0], [1560, 230, 14], [1856, 650, -14], [1800, 1010, 12], [980, 1330, 0], [600, 1330, -16], [250, 1180, 12], [500, 820, 0], [760, 620, 14], [430, 440, -12]],
+    startAt: [880, 210]
+  }
+];
+let TrackDef = TRACKS[0];
+
+// colours and patterns per theme
+const THEMES = {
+  meadow: {
+    G: ['#4fa344', '#5db650', '#3e8a37', '#468f3d'], SA: ['#e3c68b', '#efd7a2', '#c9a96c'],
+    RD: ['#6d7179', '#777b83', '#5f636b', '#666a72'],
+    line: [244, 244, 236], curb: [214, 38, 30], curbW: [246, 246, 240], rim: [170, 178, 186],
+    wall(kind, x, y) {
+      if (kind === 2) return Math.floor((x + y) / 6) % 2 ? [43, 44, 51] : [232, 232, 224];
+      if (kind === 3) return [201, 206, 212];
+      return (Math.floor(x / 16) + Math.floor(y / 8)) % 2 ? [217, 58, 44] : [242, 239, 230];
+    },
+    water(x, y) {
+      const w = Math.sin(x * 0.09 + Math.sin(y * 0.05) * 3) + Math.sin(y * 0.11 - x * 0.03);
+      return w > 1.55 ? [143, 208, 255] : w > 0.9 ? [63, 151, 230] : w < -1.3 ? [31, 102, 182] : [42, 127, 212];
+    },
+    bridge(x) { return (x & 3) === 3 ? [107, 60, 34] : Math.floor(x / 4) % 3 === 0 ? [162, 100, 63] : [140, 82, 50]; }
+  },
+  space: {
+    G: ['#9397a3', '#b1b5c0', '#767a87', '#858996'], SA: ['#6b6e7d', '#7b7e8e', '#5b5e6b'],
+    RD: ['#2a2e44', '#353a56', '#222537', '#272b40'],
+    line: [92, 236, 255], curb: [186, 76, 255], curbW: [236, 240, 255], rim: [96, 226, 255],
+    wall(kind, x, y) {
+      if (kind === 2) return Math.floor((x + y) / 6) % 2 ? [92, 226, 255] : [228, 240, 255];
+      if (kind === 3) return [150, 232, 255];
+      return Math.floor((x + y) / 8) % 2 ? [232, 190, 40] : [40, 42, 52];
+    },
+    water(x, y) {
+      // the void: black with stars
+      const h = ((x * 73856093) ^ (y * 19349663)) >>> 0;
+      if (h % 211 === 0) return [255, 255, 255];
+      if (h % 157 === 0) return [130, 160, 255];
+      if (h % 389 === 0) return [255, 220, 160];
+      const n = 6 + 5 * Math.sin(x * 0.013 + Math.sin(y * 0.009) * 2);
+      return [6 + n * 0.6, 7 + n * 0.2, 18 + n];
+    },
+    bridge(x, y) { return (x & 7) === 0 || (y & 7) === 0 ? [150, 240, 255] : ((x + y) & 15) < 2 ? [90, 180, 220] : [44, 112, 152]; }
+  }
 };
+
+// closed centripetal Catmull-Rom through the control points
+function splineLoop(c, stepLen = 2) {
+  const n = c.length, dense = [];
+  const d = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const mix = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  for (let i = 0; i < n; i++) {
+    const p0 = c[(i - 1 + n) % n], p1 = c[i], p2 = c[(i + 1) % n], p3 = c[(i + 2) % n];
+    const t0 = 0, t1 = t0 + Math.sqrt(d(p0, p1)), t2 = t1 + Math.sqrt(d(p1, p2)), t3 = t2 + Math.sqrt(d(p2, p3));
+    const steps = Math.max(8, Math.ceil(d(p1, p2) / stepLen));
+    for (let k = 0; k < steps; k++) {
+      const tt = t1 + (t2 - t1) * (k / steps);
+      const A1 = mix(p0, p1, (tt - t0) / (t1 - t0)), A2 = mix(p1, p2, (tt - t1) / (t2 - t1)), A3 = mix(p2, p3, (tt - t2) / (t3 - t2));
+      const B1 = mix(A1, A2, (tt - t0) / (t2 - t0)), B2 = mix(A2, A3, (tt - t1) / (t3 - t1));
+      dense.push(mix(B1, B2, (tt - t1) / (t2 - t1)));
+    }
+  }
+  return dense;
+}
 
 const Track = {
   pts: null, N: 0, L: 0, startS: 0,
   // ---------- geometry ----------
   build() {
-    const c = TrackDef.ctrl, n = c.length;
-    const dense = [];
+    const dense = splineLoop(TrackDef.ctrl);
     const d = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
     const mix = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
-    for (let i = 0; i < n; i++) {
-      const p0 = c[(i - 1 + n) % n], p1 = c[i], p2 = c[(i + 1) % n], p3 = c[(i + 2) % n];
-      const t0 = 0, t1 = t0 + Math.sqrt(d(p0, p1)), t2 = t1 + Math.sqrt(d(p1, p2)), t3 = t2 + Math.sqrt(d(p2, p3));
-      const steps = Math.max(8, Math.ceil(d(p1, p2) / 2));
-      for (let k = 0; k < steps; k++) {
-        const tt = t1 + (t2 - t1) * (k / steps);
-        const A1 = mix(p0, p1, (tt - t0) / (t1 - t0)), A2 = mix(p1, p2, (tt - t1) / (t2 - t1)), A3 = mix(p2, p3, (tt - t2) / (t3 - t2));
-        const B1 = mix(A1, A2, (tt - t0) / (t2 - t0)), B2 = mix(A2, A3, (tt - t1) / (t3 - t1));
-        dense.push(mix(B1, B2, (tt - t1) / (t2 - t1)));
-      }
-    }
     // uniform resample by arc length
     const cum = [0];
     for (let i = 1; i <= dense.length; i++) cum.push(cum[i - 1] + d(dense[i - 1], dense[i % dense.length]));
@@ -954,9 +1124,10 @@ const Track = {
     t.fillStyle = '#ff0000';
     for (const poly of TrackDef.sand) { t.beginPath(); poly.forEach((p, i) => (i ? t.lineTo(p[0], p[1]) : t.moveTo(p[0], p[1]))); t.closePath(); t.fill(); }
     t.fillStyle = '#0000ff'; t.strokeStyle = '#0000ff';
-    const [px, py, prx, pry] = TrackDef.pond; t.beginPath(); t.ellipse(px, py, prx, pry, 0, 0, TAU); t.fill();
-    const [lx, ly, lrx, lry] = TrackDef.lake; t.beginPath(); t.ellipse(lx, ly, lrx, lry, 0.3, 0, TAU); t.fill();
-    t.lineWidth = 46; t.beginPath(); TrackDef.river.forEach((p, i) => (i ? t.lineTo(p[0], p[1]) : t.moveTo(p[0], p[1]))); t.stroke();
+    for (const wa of TrackDef.water) {
+      if (wa.e) { const [x, y, rx, ry, rot] = wa.e; t.beginPath(); t.ellipse(x, y, rx, ry, rot, 0, TAU); t.fill(); }
+      else { t.lineWidth = wa.w; t.beginPath(); wa.line.forEach((p, i) => (i ? t.lineTo(p[0], p[1]) : t.moveTo(p[0], p[1]))); t.stroke(); }
+    }
     let D = read();
     for (let i = 0, q = 0; i < MW * MH; i++, q += 4) {
       if (D[q + 3] < 128) continue;
@@ -1020,28 +1191,19 @@ const Track = {
 
   // compose the final pixel map
   paint(rng, statics) {
-    const surf = this.surf, wallKind = this.wallKind;
+    const surf = this.surf, wallKind = this.wallKind, TH = THEMES[TrackDef.theme], space = TrackDef.theme === 'space';
     const map = newCanvas(MW, MH), mc = g2d(map);
     const img = mc.createImageData(MW, MH), D = img.data;
-    const G = [hexRgb('#4fa344'), hexRgb('#5db650'), hexRgb('#3e8a37'), hexRgb('#468f3d')];
-    const SA = [hexRgb('#e3c68b'), hexRgb('#efd7a2'), hexRgb('#c9a96c')];
-    const RD = [hexRgb('#6d7179'), hexRgb('#777b83'), hexRgb('#5f636b'), hexRgb('#666a72')];
-    const BR = [hexRgb('#8c5232'), hexRgb('#a2643f'), hexRgb('#6b3c22')];
-    const WT = [hexRgb('#2a7fd4'), hexRgb('#3f97e6'), hexRgb('#1f66b6'), hexRgb('#8fd0ff')];
+    const G = TH.G.map(hexRgb), SA = TH.SA.map(hexRgb), RD = TH.RD.map(hexRgb);
     const set = (q, c, f = 1) => { D[q] = c[0] * f; D[q + 1] = c[1] * f; D[q + 2] = c[2] * f; D[q + 3] = 255; };
     // large-scale tint noise for the baseplates
     const tint = (x, y) => 0.97 + 0.03 * Math.sin(x * 0.011 + Math.sin(y * 0.007) * 2) + 0.02 * Math.sin(y * 0.013 + x * 0.004);
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
       const i = y * MW + x, q = i * 4, s = surf[i];
       if (s === SURF.WALL) {
-        // flat brick barriers (seen from the chase camera they read as low walls)
-        const kind = wallKind[i];
+        // flat barriers (seen from the chase camera they read as low walls)
         const edge = x === 0 || y === 0 || x === MW - 1 || y === MH - 1 || surf[i - 1] !== SURF.WALL || surf[i + 1] !== SURF.WALL || surf[i - MW] !== SURF.WALL || surf[i + MW] !== SURF.WALL;
-        let c;
-        if (kind === 2) c = Math.floor((x + y) / 6) % 2 ? [43, 44, 51] : [232, 232, 224];
-        else if (kind === 3) c = [201, 206, 212];
-        else c = (Math.floor(x / 16) + Math.floor(y / 8)) % 2 ? [217, 58, 44] : [242, 239, 230];
-        set(q, c, edge ? 0.7 : ((x + y) & 3) === 0 ? 1.06 : 1);
+        set(q, TH.wall(wallKind[i], x, y), edge ? 0.7 : ((x + y) & 3) === 0 ? 1.06 : 1);
         continue;
       }
       if (s === SURF.GRASS || s === SURF.SAND) {
@@ -1059,29 +1221,21 @@ const Track = {
         // baseplate seams every 256px
         if ((x & 255) === 0 || (y & 255) === 0) f *= 0.9;
         set(q, c, f);
-      } else if (s === SURF.WATER) {
-        const w = Math.sin(x * 0.09 + Math.sin(y * 0.05) * 3) + Math.sin(y * 0.11 - x * 0.03);
-        let c = WT[0];
-        if (w > 1.55) c = WT[3]; else if (w > 0.9) c = WT[1]; else if (w < -1.3) c = WT[2];
+      } else if (s === SURF.WATER) set(q, TH.water(x, y));
+      else if (s === SURF.BRIDGE) set(q, TH.bridge(x, y));
+      else if (s === SURF.ROAD) {
+        // smooth tiles 16px with faint seams + speckle
+        let c = RD[0];
+        if ((x & 15) === 0 || (y & 15) === 0) c = RD[3];
+        const h = ((x * 73856093) ^ (y * 19349663)) >>> 0;
+        if ((h & 63) === 1) c = RD[1]; else if ((h & 63) === 2) c = RD[2];
+        if (space && (h % 997) === 3) c = [120, 200, 255];
         set(q, c);
-      } else if (s === SURF.ROAD || s === SURF.BRIDGE) {
-        if (s === SURF.BRIDGE) {
-          const plank = Math.floor(x / 4);
-          const c = (x & 3) === 3 ? BR[2] : plank % 3 === 0 ? BR[1] : BR[0];
-          set(q, c);
-        } else {
-          // smooth tiles 16px with faint seams + speckle
-          let c = RD[0];
-          if ((x & 15) === 0 || (y & 15) === 0) c = RD[3];
-          const h = ((x * 73856093) ^ (y * 19349663)) >>> 0;
-          if ((h & 63) === 1) c = RD[1]; else if ((h & 63) === 2) c = RD[2];
-          set(q, c);
-        }
-      } else if (s === SURF.LINE) set(q, [244, 244, 236]);
-      else if (s === SURF.CURB) set(q, [214, 38, 30]);
-      else if (s === SURF.CURBW) set(q, [246, 246, 240]);
+      } else if (s === SURF.LINE) set(q, TH.line);
+      else if (s === SURF.CURB) set(q, TH.curb);
+      else if (s === SURF.CURBW) set(q, TH.curbW);
     }
-    // water rim: light grey bricks where water meets land
+    // rim where water (or the void) meets land
     for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) {
       const i = y * MW + x;
       if (surf[i] !== SURF.WATER) continue;
@@ -1089,49 +1243,64 @@ const Track = {
       if (n4.some(v => v === SURF.GRASS || v === SURF.SAND)) {
         for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
           const j = (y + dy - 1) * MW + (x + dx - 1);
-          if (surf[j] === SURF.WATER) { const qq = j * 4; D[qq] = 170; D[qq + 1] = 178; D[qq + 2] = 186; }
+          if (surf[j] === SURF.WATER) set(j * 4, TH.rim);
         }
       }
     }
-    // racing-line rubber
+    if (space) {
+      // moon craters, away from the road
+      for (let n = 0; n < 90; n++) {
+        const r = 6 + rng() * 22, cx = 30 + rng() * (MW - 60), cy = 30 + rng() * (MH - 60);
+        const pr = this.project(cx, cy, this.nearestIndex(cx, cy));
+        if (pr.d < RH + r + 10) continue;
+        for (let y = Math.floor(cy - r - 2); y <= cy + r + 2; y++) for (let x = Math.floor(cx - r - 2); x <= cx + r + 2; x++) {
+          if (x < 0 || y < 0 || x >= MW || y >= MH) continue;
+          const i = y * MW + x, sf = surf[i];
+          if (sf !== SURF.GRASS && sf !== SURF.SAND) continue;
+          const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy), q = i * 4;
+          if (d > r + 1.5) continue;
+          let f;
+          if (d > r - 1.5) f = (dx + dy) < 0 ? 1.18 : 0.8;          // rim: lit top-left
+          else f = 0.78 + 0.12 * ((dx + dy) / (r * 1.5));             // floor: shaded from the top-left
+          D[q] = clamp(D[q] * f, 0, 255); D[q + 1] = clamp(D[q + 1] * f, 0, 255); D[q + 2] = clamp(D[q + 2] * f * 1.02, 0, 255);
+        }
+      }
+    }
     this.img = img;
     mc.putImageData(img, 0, 0);
-    // curb outer shadow + edge darkening for a little depth
     // start line checkers + grid
     const P0 = this.pts[0];
     const ca = Math.cos(P0.a), sa = Math.sin(P0.a);
     for (let a = -1; a <= 1; a++) for (let l = -RH + 2; l < RH - 2; l += 4) {
-      for (let b = 0; b < 2; b++) {
-        const along = a * 4 + b * 0, lat = l;
-        const cx = P0.x + ca * along - sa * lat, cy = P0.y + sa * along + ca * lat;
-        mc.fillStyle = ((Math.floor(l / 4) + a) & 1) ? '#16161c' : '#f6f6f0';
-        mc.fillRect(Math.round(cx), Math.round(cy), 4, 4);
-      }
+      const along = a * 4, lat = l;
+      const cx = P0.x + ca * along - sa * lat, cy = P0.y + sa * along + ca * lat;
+      mc.fillStyle = ((Math.floor(l / 4) + a) & 1) ? '#16161c' : '#f6f6f0';
+      mc.fillRect(Math.round(cx), Math.round(cy), 4, 4);
     }
-    mc.fillStyle = '#f2f2ea';
+    mc.fillStyle = space ? '#7fe6ff' : '#f2f2ea';
     for (let g = 0; g < 6; g++) {
       const along = -26 - g * 26, lat = g % 2 ? 16 : -16;
       const p = this.at(P0.s + along);
       const cx = p.x - Math.sin(p.a) * lat, cy = p.y + Math.cos(p.a) * lat;
-      // grid bracket (axis aligned straight)
+      // grid bracket (the start straights run east)
       mc.fillRect(Math.round(cx + 10), Math.round(cy - 9), 2, 19);
       mc.fillRect(Math.round(cx + 2), Math.round(cy - 9), 9, 2);
       mc.fillRect(Math.round(cx + 2), Math.round(cy + 8), 9, 2);
     }
-    // flowers
+    // flowers on the meadow, pebbles and glowing bits on the moon
     for (let n = 0; n < 900; n++) {
       const x = 20 + rng() * (MW - 40) | 0, y = 20 + rng() * (MH - 40) | 0;
       if (this.surf[y * MW + x] !== SURF.GRASS) continue;
       const pr = this.project(x, y, this.nearestIndex(x, y));
       if (pr.d < RH + 26) continue;
-      const col = pick(['#ffe14d', '#ff5a7a', '#ffffff', '#ff9a2e', '#c38bff']);
+      const col = space ? pick(['#5b5e6b', '#4c4f5c', '#6a6d7a', '#7ff0ff', '#d98cff']) : pick(['#ffe14d', '#ff5a7a', '#ffffff', '#ff9a2e', '#c38bff']);
       const cl = 1 + (rng() * 4 | 0);
       for (let k = 0; k < cl; k++) {
         const fx = x + (rng() * 10 - 5) | 0, fy = y + (rng() * 8 - 4) | 0;
         if (this.surf[fy * MW + fx] !== SURF.GRASS) continue;
-        mc.fillStyle = '#2f7a2c'; mc.fillRect(fx, fy + 1, 2, 2);
+        mc.fillStyle = space ? '#3d404c' : '#2f7a2c'; mc.fillRect(fx, fy + 1, 2, 2);
         mc.fillStyle = col; mc.fillRect(fx, fy, 2, 2);
-        mc.fillStyle = '#fff6b0'; mc.fillRect(fx, fy, 1, 1);
+        mc.fillStyle = space ? '#c9cdd8' : '#fff6b0'; mc.fillRect(fx, fy, 1, 1);
       }
     }
     // shadows of static scenery
@@ -1308,7 +1477,7 @@ const World = {
   sprite(name, build, opt = {}) {
     if (!this.models[name]) {
       const m = build();
-      const sym = /^(tree|pine|bush|tires)/.test(name);
+      const sym = /^(tree|pine|bush|tires|rock|crystal|rocket|astro|post)/.test(name);
       this.models[name] = { m, sym, bill: null, shadow: opt.noShadow ? null : renderShadow(m, 0, SPX, 0.3, 0.16) };
     }
     return this.models[name];
@@ -1317,6 +1486,7 @@ const World = {
   *genBills() {
     for (const k in this.models) {
       const md = this.models[k];
+      if (md.bill) continue;
       const n = md.sym ? 1 : 16;
       md.bill = [];
       for (let i = 0; i < n; i++) { md.bill.push(renderBill(md.m, (i / n) * TAU, BILL_R)); if (i % 4 === 3) yield; }
@@ -1357,6 +1527,36 @@ const World = {
     g.rad = 12;
     this.statics.push({ x: P0.x, y: P0.y - RH - 12, sortY: P0.y, solid: { r: 5 }, rad: 8, hidden: true });
     this.statics.push({ x: P0.x, y: P0.y + RH + 12, sortY: P0.y, solid: { r: 5 }, rad: 8, hidden: true });
+    if (TrackDef.theme === 'space') this.sceneSpace(rng); else this.sceneMeadow(rng);
+    // flags along the start straight (south side)
+    this.flags = [];
+    for (let x = P0.x - 340; x <= P0.x + 420; x += 76) {
+      this.flags.push({ x, y: P0.y + RH + 30, col: ['#da2a1d', '#ffcb22', '#1d63d6', '#2e8f3e', '#ff7a1a'][(x / 76 | 0) % 5], ph: x * 0.1 });
+    }
+    // spectators on the stand rows (stand faces south; rows step up to the north)
+    this.spectators = [];
+    const shirts = ['#da2a1d', '#1d63d6', '#2e8f3e', '#ffcb22', '#ff7a1a', '#8d47d9', '#f4f4ef', '#2db4ec', '#ff70b0'];
+    for (let row = 0; row < 0; row++) {
+      for (let k = 0; k < 15; k++) {
+        if (rng() < 0.18) continue;
+        const lx = -60 + k * 8.6 + (row % 2) * 3;
+        const ly = (16 - row * 20 - 12) * SPX;
+        const lz = ((row + 1) * 12.8 + 3.2) * SPX;
+        this.spectators.push({ x: gs.x + lx, y: gs.y + ly, z: lz, shirt: pick(shirts), hair: pick(['#3a2418', '#1d1d22', '#ffcb22', '#7c4524', null]), ph: rng() * TAU, jump: 0, cheer: rng() * 3 });
+      }
+    }
+    // sort statics by draw order
+    this.statics.sort((a, b) => a.sortY - b.sortY);
+    // spatial buckets for culling
+    this.buckets = new Map();
+    this.statics.forEach((o, i) => {
+      if (o.hidden) return;
+      const key = ((o.x / 256) | 0) + ',' + ((o.y / 256) | 0);
+      if (!this.buckets.has(key)) this.buckets.set(key, []);
+      this.buckets.get(key).push(o);
+    });
+  },
+  sceneMeadow(rng) {
     // houses
     const houses = [[600, 1120, 'white', 'red', 'blue'], [1410, 1170, 'yellow', 'blue', 'red'], [1260, 300, 'white', 'dgreen', 'red'],
       [820, 160, 'tan', 'red', 'blue'], [1340, 860, 'white', 'red', 'green'], [130, 1440, 'yellow', 'red', 'blue'], [1920, 600, 'white', 'blue', 'yellow']];
@@ -1394,33 +1594,46 @@ const World = {
       o.rad = r;
       placed++;
     }
-    // flags along the start straight (south side)
-    this.flags = [];
-    for (let x = P0.x - 340; x <= P0.x + 420; x += 76) {
-      this.flags.push({ x, y: P0.y + RH + 30, col: ['#da2a1d', '#ffcb22', '#1d63d6', '#2e8f3e', '#ff7a1a'][(x / 76 | 0) % 5], ph: x * 0.1 });
-    }
-    // spectators on the stand rows (stand faces south; rows step up to the north)
-    this.spectators = [];
-    const shirts = ['#da2a1d', '#1d63d6', '#2e8f3e', '#ffcb22', '#ff7a1a', '#8d47d9', '#f4f4ef', '#2db4ec', '#ff70b0'];
-    for (let row = 0; row < 0; row++) {
-      for (let k = 0; k < 15; k++) {
-        if (rng() < 0.18) continue;
-        const lx = -60 + k * 8.6 + (row % 2) * 3;
-        const ly = (16 - row * 20 - 12) * SPX;
-        const lz = ((row + 1) * 12.8 + 3.2) * SPX;
-        this.spectators.push({ x: gs.x + lx, y: gs.y + ly, z: lz, shirt: pick(shirts), hair: pick(['#3a2418', '#1d1d22', '#ffcb22', '#7c4524', null]), ph: rng() * TAU, jump: 0, cheer: rng() * 3 });
+  },
+  sceneSpace(rng) {
+    // landmarks: domes with astronauts, radar dishes, rockets on pads
+    const L = [['dome', 1000, 410], ['dome', 1500, 1080], ['dome', 560, 1040], ['dome', 1660, 540], ['ant', 860, 420], ['ant', 1690, 1150], ['ant', 600, 640],
+      ['rocket', 1430, 430], ['rocket', 390, 1150], ['rocket', 640, 1445], ['dome', 1900, 1450], ['ant', 120, 700]];
+    L.forEach(([k, x, y], i) => {
+      if (!this.freeAt(x, y, k === 'dome' ? 34 : 18, 40)) return;
+      let o;
+      if (k === 'dome') o = this.addStatic('dome' + (i % 2), () => buildDome(i), x, y, { r: 14 });
+      else if (k === 'ant') o = this.addStatic('antenna', buildAntenna, x, y, { r: 5 });
+      else o = this.addStatic('rocket', buildRocket, x, y, { r: 9 });
+      o.rad = k === 'dome' ? 34 : 18;
+      if (k === 'dome') for (let a = 0; a < 2; a++) {
+        const ax = x + (a ? 26 : -24), ay = y + 18;
+        if (this.freeAt(ax, ay, 6, 30)) { const p = this.addStatic('astro', buildAstronaut, ax, ay, null); p.rad = 6; }
       }
-    }
-    // sort statics by draw order
-    this.statics.sort((a, b) => a.sortY - b.sortY);
-    // spatial buckets for culling
-    this.buckets = new Map();
-    this.statics.forEach((o, i) => {
-      if (o.hidden) return;
-      const key = ((o.x / 256) | 0) + ',' + ((o.y / 256) | 0);
-      if (!this.buckets.has(key)) this.buckets.set(key, []);
-      this.buckets.get(key).push(o);
     });
+    // glowing posts on the inside of tight corners
+    for (let i = 0; i < Track.N; i += 9) {
+      const p = Track.pts[i];
+      if (Math.abs(p.k) < 1 / 95) continue;
+      const side = p.k > 0 ? 1 : -1, lat = side * (RH + CURB + 14);
+      const x = p.x - Math.sin(p.a) * lat, y = p.y + Math.cos(p.a) * lat;
+      if (!this.freeAt(x, y, 8, 18)) continue;
+      const o = this.addStatic('post', buildLightPost, x, y, { r: 4 });
+      o.rad = 9;
+    }
+    // moon rocks and crystals
+    let tries = 0, placed = 0;
+    while (placed < 200 && tries < 9000) {
+      tries++;
+      const x = 30 + rng() * (MW - 60), y = 30 + rng() * (MH - 60);
+      const cry = rng() < 0.22;
+      const r = cry ? 12 : 14;
+      if (!this.freeAt(x, y, r, 30)) continue;
+      const v = (rng() * 3) | 0;
+      const o = cry ? this.addStatic('crystal' + v, () => buildCrystal(50 + v), x, y, { r: 5 }) : this.addStatic('rock' + v, () => buildMoonRock(60 + v), x, y, { r: 7 });
+      o.rad = r;
+      placed++;
+    }
   },
   setupTrackItems() {
     // boost pads
@@ -1621,7 +1834,7 @@ class Car {
       else this.z = 0;
     }
     if (!grounded || this.vz > 0) {
-      this.vz -= 720 * dt; this.z += this.vz * dt;
+      this.vz -= TrackDef.grav * dt; this.z += this.vz * dt;
       if (this.z <= 0) { this.z = 0; const imp = -this.vz; this.vz = 0; this.land(imp); }
     }
     // lap logic
@@ -1911,6 +2124,13 @@ const Fx = {
     if (this.isP(car)) { Sfx.land(imp); this.shake = Math.max(this.shake, Math.min(6, imp / 40)); }
   },
   onSplash(car) {
+    if (TrackDef.theme === 'space') {
+      this.burst(car.x, car.y, 6, 24, ['#ffffff', '#7ff0ff', '#d98cff', '#ffe07a'], 120, 'star', 0.7);
+      this.ring(car.x, car.y, '#7ff0ff', 30);
+      if (this.isP(car) || this.near(car)) Sfx.trick();
+      if (this.isP(car)) this.popup('우주로 슝~', car.x, car.y, '#9fe6ff', true, car);
+      return;
+    }
     for (let i = 0; i < 30; i++) {
       const a = Math.random() * TAU, v = rand(20, 90);
       Parts.emit('splash', car.x, car.y, 2, Math.cos(a) * v, Math.sin(a) * v * 0.6, rand(80, 200), 0.8, null, 1, { grav: 420, drag: 1 });
@@ -2203,6 +2423,16 @@ const SONGS = {
       'E6 - - - C6 - A5 - E6 - - - D6 - C6 -', 'B5 - - - G#5 - - - E5 - G#5 - B5 - D6 -'
     ]
   },
+  space: {
+    bpm: 132,
+    chords: 'Dm Bb C Am Dm Bb Gm A',
+    lead: [
+      'D5 - - - F5 - A5 - D6 - - - C6 - A5 -', 'A#5 - - - A5 - F5 - D5 - - - F5 - - -',
+      'E5 - - - G5 - C6 - E6 - - - D6 - C6 -', 'A5 - - - - - - - E5 - A5 - C6 - - -',
+      'D6 - - - C6 - A5 - F5 - A5 - D6 - - -', 'F6 - - - E6 - D6 - A#5 - - - D6 - - -',
+      'G5 - A#5 - D6 - G6 - F6 - D6 - A#5 - G5 -', 'A5 - - - C#6 - - - E6 - - - . . . .'
+    ]
+  },
   menu: {
     bpm: 118,
     chords: 'C Am F G C Am F G',
@@ -2215,7 +2445,7 @@ const SONGS = {
   }
 };
 const CHORD = {
-  C: [0, 4, 7], Am: [9, 12, 16], F: [5, 9, 12], G: [7, 11, 14], E: [4, 8, 11], Em: [4, 7, 11], Dm: [2, 5, 9]
+  C: [0, 4, 7], Am: [9, 12, 16], F: [5, 9, 12], G: [7, 11, 14], E: [4, 8, 11], Em: [4, 7, 11], Dm: [2, 5, 9], Bb: [10, 14, 17], Gm: [7, 10, 14], A: [9, 13, 16]
 };
 const Music = {
   song: null, name: '', step: 0, next: 0, timer: null, rate: 1, parsed: {},
@@ -2262,7 +2492,7 @@ const Music = {
     if (i % 2 === 0) Snd.osc('triangle', mtof(root + (i % 4 === 2 ? 12 : 0)), t, sp * 1.7, 0.34, Snd.mus, { r: 0.02 });
     const arp = ch[(i % 4 === 3 ? 1 : i % 4)] + 60 + (i % 8 >= 4 ? 12 : 0);
     Snd.osc('p12', mtof(arp), t, sp * 0.8, 0.03, Snd.mus, { r: 0.01 });
-    const busy = this.name === 'race';
+    const busy = this.name === 'race' || this.name === 'space';
     if (i === 0 || i === 8 || (busy && i === 10)) { Snd.osc('sine', 150, t, 0.11, 0.5, Snd.mus, { slide: 45, slideT: 0.1, r: 0.03 }); }
     if (i === 4 || i === 12) Snd.noise(t, 0.12, 0.22, 'bandpass', 1800, 900, 0.8, Snd.mus);
     if (busy ? i % 2 === 1 : i % 4 === 2) Snd.noise(t, 0.035, 0.08, 'highpass', 7000, null, 1, Snd.mus);
@@ -2591,7 +2821,7 @@ const Tex = {
       this.L.push({ w, h, d });
     }
     this.clean = new Uint32Array(d0);
-    this.grass = pack(79, 163, 68);
+    const o = TrackDef.outside; this.grass = pack(o[0], o[1], o[2]);
   },
   reset() { this.L[0].d.set(this.clean); },
   // blend a 2x2 mark into the full-size level (skid marks)
@@ -2725,8 +2955,12 @@ function drawGround(c) {
 }
 
 // ---------- sky: gradient, drifting clouds, mountains, brick town ----------
-const Sky = { far: null, clouds: null, near: null, grad: null, gradH: -1 };
+const Sky = { far: null, clouds: null, near: null, grad: null, gradH: -1, top: '#3f8ff2', bot: '#bfe8ff', space: false };
 function buildBackdrop(rng) {
+  FOG.splice(0, 3, ...TrackDef.fog);
+  Sky.gradH = -1;
+  if (TrackDef.theme === 'space') { buildSpaceBackdrop(rng); return; }
+  Sky.top = '#3f8ff2'; Sky.bot = '#bfe8ff'; Sky.space = false;
   const TW = 1024, NW = 2048;
   // far mountains (one full turn = 1024 px)
   const far = newCanvas(TW, 64), fx = g2d(far);
@@ -2780,9 +3014,84 @@ function buildBackdrop(rng) {
   }
   Sky.far = far; Sky.clouds = cl; Sky.near = near;
 }
+// space: stars, a ringed planet, a blue planet, and the moon's horizon with the base
+function buildSpaceBackdrop(rng) {
+  Sky.top = '#03040b'; Sky.bot = '#1c2142'; Sky.space = true;
+  const TW = 1024, NW = 2048;
+  const st = newCanvas(TW, 160), sx = g2d(st);
+  // faint nebula, dithered
+  for (let y = 0; y < 160; y++) for (let x = 0; x < TW; x++) {
+    const a = (x / TW) * TAU;
+    const v = Math.sin(a * 2 + 1.3) * 0.6 + Math.sin(a * 5 + y * 0.03) * 0.4 - Math.abs(y - 70) / 70;
+    if (v > 0.25 && ((x + y) & 1) === 0) { sx.fillStyle = v > 0.6 ? 'rgba(170,90,230,0.30)' : 'rgba(80,110,230,0.22)'; sx.fillRect(x, y, 1, 1); }
+  }
+  for (let n = 0; n < 420; n++) {
+    const x = (rng() * TW) | 0, y = (rng() * 160) | 0, b = rng();
+    sx.fillStyle = b < 0.7 ? '#ffffff' : b < 0.85 ? '#a8c4ff' : '#ffe0a8';
+    sx.fillRect(x, y, 1, 1);
+    if (b > 0.94) { sx.fillRect(x - 1, y, 3, 1); sx.fillRect(x, y - 1, 1, 3); }
+  }
+  // far layer: planets above distant moon peaks (one full turn = 1024 px)
+  const far = newCanvas(TW, 96), fx = g2d(far);
+  const planet = (cx, cy, r, cols, ring) => {
+    for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+      if (x * x + y * y > r * r) continue;
+      const band = Math.floor((y + r) / (r / 3.5)) % cols.length;
+      const lit = (x + y) / (r * 1.4);
+      fx.fillStyle = shade(cols[band], lit < -0.3 ? 1.15 : lit > 0.4 ? 0.7 : 1);
+      fx.fillRect(cx + x, cy + y, 1, 1);
+    }
+    if (ring) {
+      for (let a = 0; a < TAU; a += 0.01) {
+        const x = Math.round(cx + Math.cos(a) * r * 1.9), y = Math.round(cy + Math.sin(a) * r * 0.42);
+        if (Math.sin(a) < 0 && (x - cx) ** 2 + (y - cy) ** 2 < r * r) continue;
+        fx.fillStyle = '#e6c98c'; fx.fillRect(x, y, 1, 1); fx.fillStyle = '#b8955a'; fx.fillRect(x, y + 1, 1, 1);
+      }
+    }
+  };
+  planet(300, 34, 26, ['#e3a85a', '#c97f3f', '#f0c98a', '#b8693a'], true);
+  planet(760, 22, 11, ['#3f8fe0', '#5fbf6a', '#3f8fe0'], false);
+  for (let x = 0; x < TW; x++) {
+    const a = (x / TW) * TAU;
+    const h = 18 + 9 * Math.sin(a * 4 + 0.5) + 5 * Math.sin(a * 11 + 2) + 3 * Math.sin(a * 23);
+    const top = 96 - Math.round(h);
+    fx.fillStyle = '#4b516e'; fx.fillRect(x, top, 1, 96 - top);
+    fx.fillStyle = '#6a7194'; fx.fillRect(x, top, 1, 1);
+    fx.fillStyle = 'rgb(' + FOG.join(',') + ')'; fx.fillRect(x, 90, 1, 6);
+  }
+  // near layer: the moon's horizon, domes and towers with red lights (one full turn = 2048 px)
+  const near = newCanvas(NW, 64), nx = g2d(near);
+  const hillY = x => { const a = (x / NW) * TAU; return 64 - Math.round(12 + 4 * Math.sin(a * 6) + 2 * Math.sin(a * 19 + 1)); };
+  for (let n = 0; n < 26; n++) {
+    const bx = ((n / 26) * NW + rng() * 40) | 0, base = hillY(bx) + 3;
+    for (const ox of [0, -NW]) {
+      const x = bx + ox;
+      if (n % 3 === 0) {          // dome
+        const r = 8 + ((rng() * 8) | 0);
+        for (let y = -r; y <= 0; y++) { const w = Math.round(Math.sqrt(r * r - y * y)); nx.fillStyle = y === -r ? '#ffffff' : '#c9cfe0'; nx.fillRect(x - w, base + y, w * 2, 1); }
+        nx.fillStyle = '#7fd8ff'; nx.fillRect(x - r + 2, base - Math.round(r * 0.45), r * 2 - 4, 2);
+      } else if (n % 3 === 1) {   // tower
+        const h = 14 + ((rng() * 18) | 0);
+        nx.fillStyle = '#8a90a8'; nx.fillRect(x, base - h, 5, h);
+        nx.fillStyle = '#ff4a3a'; nx.fillRect(x + 1, base - h - 2, 3, 2);
+      } else {                    // dish
+        nx.fillStyle = '#8a90a8'; nx.fillRect(x + 3, base - 10, 2, 10);
+        nx.fillStyle = '#dfe4ee'; nx.fillRect(x, base - 14, 8, 3); nx.fillRect(x + 1, base - 15, 6, 1);
+      }
+    }
+  }
+  for (let x = 0; x < NW; x++) {
+    const top = hillY(x);
+    nx.fillStyle = '#6b7088'; nx.fillRect(x, top, 1, 64 - top);
+    nx.fillStyle = '#8d93ab'; nx.fillRect(x, top, 1, 2);
+    if ((x * 7919) % 53 === 0) { nx.fillStyle = '#545a72'; nx.fillRect(x - 3, top + 4, 7, 2); }
+    nx.fillStyle = 'rgb(' + FOG.join(',') + ')'; nx.fillRect(x, 58, 1, 6);
+  }
+  Sky.far = far; Sky.clouds = st; Sky.near = near;
+}
 function drawSky(c, t) {
   const yh = View.yh;
-  if (Sky.gradH !== yh) { const g = c.createLinearGradient(0, 0, 0, yh); g.addColorStop(0, '#3f8ff2'); g.addColorStop(1, '#bfe8ff'); Sky.grad = g; Sky.gradH = yh; }
+  if (Sky.gradH !== yh) { const g = c.createLinearGradient(0, 0, 0, yh); g.addColorStop(0, Sky.top); g.addColorStop(1, Sky.bot); Sky.grad = g; Sky.gradH = yh; }
   c.fillStyle = Sky.grad; c.fillRect(0, 0, W, yh);
   const turn = wrapAng(View.yaw) / TAU;
   const tile = (img, off, y) => {
@@ -2790,7 +3099,8 @@ function drawSky(c, t) {
     let x = -(((off % w) + w) % w);
     for (; x < W; x += w) c.drawImage(img, Math.round(x), y);
   };
-  tile(Sky.clouds, turn * Sky.clouds.width * 1.0 + t * 4, Math.round(yh * 0.18));
+  if (Sky.space) { const sh = Sky.clouds.height; for (let y = yh - sh; y > -sh; y -= sh) tile(Sky.clouds, turn * Sky.clouds.width, y); }
+  else tile(Sky.clouds, turn * Sky.clouds.width * 1.0 + t * 4, Math.round(yh * 0.18));
   tile(Sky.far, turn * Sky.far.width, yh - Sky.far.height + 6);
   tile(Sky.near, turn * Sky.near.width, yh - Sky.near.height + 1);
 }
@@ -2885,6 +3195,12 @@ function drawFlag3(c, f, p, t) {
   const s = p.s, poleH = 24 * s;
   const x = Math.round(p.sx), y = Math.round(p.sy);
   c.fillStyle = '#5d6168'; c.fillRect(x, Math.round(y - poleH), Math.max(1, Math.round(s * 0.6)), Math.round(poleH));
+  if (Sky.space) {
+    const on = Math.floor(t * 3 + f.ph) % 2, r = Math.max(1, Math.round(s * 1.6));
+    c.fillStyle = on ? f.col : shade(f.col, 0.4); c.fillRect(Math.round(x - r + s * 0.3), Math.round(y - poleH - r), r * 2, r * 2);
+    if (on) { c.globalAlpha = 0.35; c.drawImage(disc(Math.min(24, r * 3), f.col), Math.round(x - r * 3), Math.round(y - poleH - r * 3)); c.globalAlpha = 1; }
+    return;
+  }
   const cw = Math.max(1, Math.round(s));
   for (let i = 0; i < 9; i++) {
     const wv = Math.round(Math.sin(t * 7 - i * 0.7 + f.ph) * 1.2 * (i / 9) * s);
@@ -3088,16 +3404,20 @@ const Game = {
   sel: { idx: 0, yaw: -0.7, vyaw: 0, drag: null, slide: 0, slideDir: 0, cache: new Map(), cacheScale: 0 },
   load: { p: 0, msg: '', gen: null, done: false, err: null },
   // ---------- loading ----------
-  *loader() {
-    const msgs = ['브릭 상자 여는 중...', '바닥판 까는 중...', '나무 심는 중...', '도로 타일 붙이는 중...', '바퀴 끼우는 중...', '미니피규어 태우는 중...'];
-    this.load.msg = msgs[0]; yield 0.02;
-    Track.build(); this.load.msg = msgs[1]; yield 0.06;
-    const rng = makeRng(20261202);
-    Track.bake(rng); this.load.msg = msgs[2]; yield 0.22;
-    World.buildScenery(rng); this.load.msg = msgs[3]; yield 0.36;
-    const map = Track.paint(rng, World.statics); yield 0.46;
-    Track.buildCollision(World.statics); yield 0.5;
-    Track.buildRacingLine(); yield 0.53;
+  // build everything that belongs to one track (map, scenery, sky); cars are shared
+  *trackGen(idx, p0, p1) {
+    const space = TRACKS[idx].theme === 'space';
+    const msgs = space ? ['달 바닥판 까는 중...', '크레이터 파는 중...', '로켓 세우는 중...', '별 붙이는 중...'] : ['바닥판 까는 중...', '나무 심는 중...', '도로 타일 붙이는 중...', '하늘 칠하는 중...'];
+    const P = f => p0 + (p1 - p0) * f;
+    TrackDef = TRACKS[idx]; this.trackIdx = -1;
+    this.load.msg = msgs[0]; yield P(0.02);
+    Track.build(); yield P(0.08);
+    const rng = makeRng(TrackDef.seed);
+    Track.bake(rng); this.load.msg = msgs[1]; yield P(0.34);
+    World.buildScenery(rng); this.load.msg = msgs[2]; yield P(0.54);
+    const map = Track.paint(rng, World.statics); yield P(0.72);
+    Track.buildCollision(World.statics); yield P(0.78);
+    Track.buildRacingLine(); yield P(0.84);
     World.setupTrackItems();
     // the jump ramp and the boost pads become part of the ground texture
     const mc = g2d(map), rt = World.ramp.top;
@@ -3105,24 +3425,32 @@ const Game = {
     for (const pd of World.pads) mc.drawImage(pd.frames.frames[0], Math.round(pd.x - pd.frames.R), Math.round(pd.y - pd.frames.R));
     Tex.build(map); Tex.setupPads(World.pads);
     map.width = 1; map.height = 1;
-    yield 0.56;
+    yield P(0.88);
+    this.load.msg = msgs[3];
     buildBackdrop(rng);
     let nb = 0;
-    for (const _ of World.genBills()) { nb++; if (nb % 3 === 0) yield 0.56 + Math.min(0.06, nb * 0.0006); }
+    for (const _ of World.genBills()) { nb++; if (nb % 3 === 0) yield P(Math.min(0.98, 0.88 + nb * 0.003)); }
     World.sparkles = [];
-    for (let n = 0; n < 4000 && World.sparkles.length < 260; n++) {
+    for (let n = 0; n < 6000 && World.sparkles.length < 260; n++) {
       const x = rng() * MW, y = rng() * MH;
       if (Track.surfAt(x, y) === SURF.WATER) World.sparkles.push({ x, y, ph: rng() });
     }
     Hud.mm = Track.buildMinimap(76, 56);
-    this.load.msg = msgs[4]; yield 0.62;
+    this.trackIdx = idx;
+    yield P(1);
+  },
+  *loader() {
+    this.load.msg = '브릭 상자 여는 중...'; yield 0.01;
+    let ti = Store.data.track | 0;
+    if (!(ti >= 0 && ti < TRACKS.length)) ti = 0;
+    yield* this.trackGen(ti, 0.02, 0.6);
+    const msgs = ['바퀴 끼우는 중...', '미니피규어 태우는 중...'];
     let k = 0;
     for (const def of ALL_DEFS) {
       let sub = 0;
-      for (const _ of genCarSprites(def)) { sub++; yield 0.62 + 0.36 * (k + Math.min(1, sub / 8)) / ALL_DEFS.length; }
+      for (const _ of genCarSprites(def)) { sub++; yield 0.6 + 0.38 * (k + Math.min(1, sub / 8)) / ALL_DEFS.length; }
       k++;
-      this.load.msg = msgs[k % 2 ? 5 : 4];
-      yield 0.62 + 0.36 * k / ALL_DEFS.length;
+      this.load.msg = msgs[k % 2];
     }
     yield 1;
   },
@@ -3132,10 +3460,22 @@ const Game = {
     try {
       while (performance.now() - t0 < budget) {
         const r = this.load.gen.next();
-        if (r.done) { this.load.done = true; this.toTitle(); return; }
+        if (r.done) {
+          this.load.done = true;
+          const then = this.load.then; this.load.then = null;
+          if (then) then(); else this.toTitle();
+          return;
+        }
         this.load.p = r.value;
       }
     } catch (e) { this.load.err = String(e && e.message || e); console.error(e); }
+  },
+  // switch tracks (rebuilds the map behind a loading screen), then continue
+  loadTrack(idx, then) {
+    if (this.trackIdx === idx) { then(); return; }
+    EngineSnd.stop();
+    this.mode = 'loading';
+    this.load = { p: 0, msg: '', gen: this.trackGen(idx, 0, 1), done: false, err: null, then };
   },
   // ---------- races ----------
   newRace(selIdx, attract) {
@@ -3219,7 +3559,7 @@ const Game = {
       Parts.emit('confetti', car.x, car.y, 10, Math.cos(a) * v, Math.sin(a) * v * 0.7, rand(100, 260), rand(1.4, 2.6), pick(['#da2a1d', '#ffcb22', '#1d63d6', '#2e8f3e', '#ff7a1a', '#ffffff', '#ff70b0']), Math.random() * 10, { grav: 160, drag: 1.4 });
     }
     // records
-    const key = car.def.id + '_' + Store.data.diff;
+    const key = recKey(car.def.id, TrackDef.id);
     const rec = Store.data.best[key] || {};
     const bestLap = Math.min(...car.lapTimes);
     R.newTotal = !rec.total || car.finishT < rec.total;
@@ -3292,7 +3632,7 @@ const Game = {
       if (R.countdown <= 0) {
         R.phase = 'run'; R.go = true; R.time = 0;
         Sfx.go(); Hud.show('출발!', null, '#7dff6a', 1.0);
-        Music.play('race');
+        Music.play(TrackDef.music);
         const p = this.player;
         if (R.gasHeld && R.gasStart <= 0.55) { p.boost(1.0, 2, 'rocket'); Fx.popup('로켓 스타트!', p.x, p.y, '#ffd23a', true, p); }
         else if (R.gasHeld && R.gasStart > 1.05) { p.burnT = 0.8; Fx.popup('앗, 너무 일찍!', p.x, p.y, '#ff9a8a', true, p); }
@@ -3412,8 +3752,20 @@ const Game = {
   startRace() {
     Sfx.select();
     Store.data.car = this.sel.idx; Store.save();
-    this.mode = 'race';
-    this.newRace(this.sel.idx, false);
+    this.toTrackSelect();
+  },
+  toTrackSelect() { this.mode = 'track'; this.trkT = 0; this.trkSel = clamp(Store.data.track | 0, 0, TRACKS.length - 1); },
+  updateTrackSelect(dt) {
+    this.trkT += dt;
+    if (Input.menu.left || Input.menu.up) { this.trkSel = (this.trkSel + TRACKS.length - 1) % TRACKS.length; Sfx.move(); }
+    if (Input.menu.right || Input.menu.down) { this.trkSel = (this.trkSel + 1) % TRACKS.length; Sfx.move(); }
+    if (Input.menu.ok && this.trkT > 0.3) this.chooseTrack(this.trkSel);
+    else if (Input.menu.back) { Sfx.back(); this.toSelect(); }
+  },
+  chooseTrack(i) {
+    Sfx.select();
+    Store.data.track = i; Store.save();
+    this.loadTrack(i, () => { this.mode = 'race'; this.newRace(Store.data.car, false); });
   },
   updateTitle(dt) {
     this.titleT += dt;
@@ -3461,6 +3813,7 @@ const Game = {
     if (Input.hit('KeyM')) { Store.data.muted = !Store.data.muted; Store.save(); Snd.applyMute(); }
     if (this.mode === 'title') this.updateTitle(dt);
     else if (this.mode === 'select') this.updateSelect(dt);
+    else if (this.mode === 'track') this.updateTrackSelect(dt);
     else if (this.mode === 'race') this.updateRace(dt);
     if (Music.pending && Snd.ok) { const p = Music.pending; Music.pending = null; Music.play(p); }
   },
@@ -3483,6 +3836,7 @@ const Game = {
         if (this.paused) drawPause(c, this.t);
       } else drawTitle(c, this.t);
     } else if (this.mode === 'select') drawSelect(c, this.t, dt);
+    else if (this.mode === 'track') drawTrackSelect(c, this.t);
   }
 };
 
@@ -3583,9 +3937,10 @@ function drawTitle(c, t) {
   const s = W >= 380 ? 4 : 3;
   const ly = Math.round(H * 0.16);
   Logo.draw(c, W / 2, ly, Game.titleT, s);
-  const sw = textWidth('BRICK RACER  ·  TRACK 1', 'm9') + 14;
+  const sub = 'BRICK RACER  ·  ' + TrackDef.name;
+  const sw = textWidth(sub, 'm9') + 14;
   c.fillStyle = 'rgba(22,15,36,0.75)'; c.fillRect(Math.round(W / 2 - sw / 2), ly + Logo.h * s + 4, Math.round(sw), 14);
-  drawText(c, 'BRICK RACER  ·  TRACK 1', W / 2, ly + Logo.h * s + 6, { font: 'm9', align: 'center', color: '#ffd23a' });
+  drawText(c, sub, W / 2, ly + Logo.h * s + 6, { font: 'm9', align: 'center', color: '#ffd23a' });
   // the two real cars, side by side
   const sc = clamp(Math.min(W / 560, H / 380), 0.4, 0.9);
   const yy = Math.round(H * 0.74);
@@ -3691,16 +4046,84 @@ function drawSelect(c, t, dt) {
   def.stats.forEach((v, i) => { drawStatBar(c, ix, yy, labels[i], v, statCols[i]); yy += 12; });
   yy += 2;
   drawText(c, def.desc, ix, yy, { font: 'm9', color: '#ffffff', outline: null }); yy += 14;
-  const rec = Store.data.best[def.id + '_' + Store.data.diff];
+  const rec = Store.data.best[recKey(def.id, TrackDef.id)];
   drawText(c, rec ? '내 기록 ' + fmtTime(rec.total) + ' · 최고 ' + rec.place + '위' : '아직 기록이 없어요', ix, yy, { font: 'm9', color: rec ? '#ffd23a' : '#8890b8', outline: null });
   yy += 16;
   const bw = Math.min(iw, 120), bx = portrait ? Math.round(W / 2 - bw / 2) : ix;
   const by = Math.min(H - 30, Math.max(yy + 6, portrait ? H - 34 : H - 34));
   const pulse = Math.sin(t * 6) > 0;
-  brickButton(c, bx, by, bw, 22, '출발!', pulse ? '#2e9f40' : '#2e8f3e', () => Game.startRace(), { focus: pulse });
-  if (!Input.touch) drawText(c, '← → 차 바꾸기 · ↑↓ 난이도 · Enter 출발', W / 2, H - 9, { font: 's7', align: 'center', color: '#8890b8', outline: null });
+  brickButton(c, bx, by, bw, 22, '다음 ▶', pulse ? '#2e9f40' : '#2e8f3e', () => Game.startRace(), { focus: pulse });
+  if (!Input.touch) drawText(c, '← → 차 바꾸기 · ↑↓ 난이도 · Enter 다음', W / 2, H - 9, { font: 's7', align: 'center', color: '#8890b8', outline: null });
   brickButton(c, 6, H - 20, 40, 14, '처음', '#3b4a8a', () => { Sfx.back(); Game.toTitle(); }, { font: 'm9' });
   if (portrait) drawText(c, '휴대폰을 가로로 돌리면 더 넓게 보여요', W / 2, ay + ah - 4, { font: 's7', align: 'center', color: '#9fe6ff', outline: null });
+}
+
+// ---------- records ----------
+function recKey(defId, trackId) { return defId + '_' + Store.data.diff + (trackId === 'meadow' ? '' : '_' + trackId); }
+
+// ---------- track select ----------
+const _tprev = new Map();
+function trackPreview(i, w, h) {
+  const key = i + 'x' + w + 'x' + h;
+  let c = _tprev.get(key);
+  if (c) return c;
+  const T = TRACKS[i], space = T.theme === 'space';
+  c = newCanvas(w, h);
+  const x = c.getContext('2d');
+  const rng = makeRng(i + 9);
+  if (space) {
+    x.fillStyle = '#0b0d1f'; x.fillRect(0, 0, w, h);
+    for (let n = 0; n < (w * h) / 40; n++) { x.fillStyle = rng() < 0.8 ? '#ffffff' : '#9fc0ff'; x.fillRect((rng() * w) | 0, (rng() * h) | 0, 1, 1); }
+  } else {
+    x.fillStyle = '#4fa344'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#5db650';
+    for (let y = 2; y < h; y += 6) for (let xx = 2; xx < w; xx += 6) x.fillRect(xx, y, 2, 2);
+  }
+  const sc = Math.min((w - 12) / MW, (h - 12) / MH), ox = (w - MW * sc) / 2, oy = (h - MH * sc) / 2;
+  x.save(); x.translate(ox, oy); x.scale(sc, sc);
+  if (space) { x.fillStyle = '#9397a3'; x.globalAlpha = 0.35; x.fillRect(0, 0, MW, MH); x.globalAlpha = 1; }
+  for (const wa of T.water) {
+    x.fillStyle = x.strokeStyle = space ? '#02030a' : '#2a7fd4';
+    if (wa.e) { const [ex, ey, rx, ry, rot] = wa.e; x.beginPath(); x.ellipse(ex, ey, rx, ry, rot, 0, TAU); x.fill(); if (space) { x.strokeStyle = '#60e2ff'; x.lineWidth = 14; x.stroke(); } }
+    else { x.lineWidth = wa.w; x.lineCap = 'round'; x.beginPath(); wa.line.forEach((p, k) => (k ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.stroke(); }
+  }
+  const pts = splineLoop(T.ctrl, 16);
+  const loop = () => { x.beginPath(); pts.forEach((p, k) => (k ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.closePath(); };
+  x.lineJoin = 'round';
+  x.strokeStyle = '#160f24'; x.lineWidth = RH * 2 + 40; loop(); x.stroke();
+  x.strokeStyle = space ? '#5cecff' : '#f4f4ec'; x.lineWidth = RH * 2 + 16; loop(); x.stroke();
+  x.strokeStyle = space ? '#2a2e44' : '#6d7179'; x.lineWidth = RH * 2; loop(); x.stroke();
+  x.fillStyle = '#ffd43c'; x.fillRect(T.startAt[0] - 14, T.startAt[1] - RH - 10, 28, RH * 2 + 20);
+  x.restore();
+  _tprev.set(key, c);
+  return c;
+}
+function drawTrackSelect(c, t) {
+  c.drawImage(brickWall(W, H), 0, 0);
+  drawText(c, '트랙 고르기', 8, 6, { color: '#ffffff', shadow: '#160f24' });
+  const portrait = H > W * 1.1, n = TRACKS.length, gap = 10;
+  const top = 28, bottom = H - 30;
+  const cw = portrait ? W - 24 : Math.floor((W - 24 - gap * (n - 1)) / n);
+  const ch = portrait ? Math.floor((bottom - top - gap * (n - 1)) / n) : bottom - top;
+  const car = CAR_DEFS[Store.data.car] || CAR_DEFS[0];
+  TRACKS.forEach((T, i) => {
+    const x = portrait ? 12 : 12 + i * (cw + gap), y = portrait ? top + i * (ch + gap) : top;
+    const sel = Game.trkSel === i, hov = UI.hover(x, y, cw, ch);
+    const k = sel ? 1 + Math.sin(t * 6) * 0.5 : 0;
+    c.fillStyle = '#160f24'; c.fillRect(x - 2, y - 2, cw + 4, ch + 4);
+    c.fillStyle = sel ? (k > 1 ? '#ffe46a' : '#ffcb22') : hov ? '#6a78c8' : '#3b4a8a'; c.fillRect(x - 1, y - 1, cw + 2, ch + 2);
+    c.fillStyle = '#232b58'; c.fillRect(x + 2, y + 2, cw - 4, ch - 4);
+    const textH = 44, pw = cw - 8, ph = Math.max(20, ch - textH - 8);
+    c.drawImage(trackPreview(i, pw, ph), x + 4, y + 4);
+    const ty = y + 8 + ph;
+    drawText(c, T.name, x + cw / 2, ty, { align: 'center', color: T.theme === 'space' ? ['#ffffff', '#c9f6ff', '#7fe6ff'] : ['#ffffff', '#fff6b0', '#ffd23a'], shadow: '#160f24' });
+    drawText(c, T.desc, x + cw / 2, ty + 16, { font: 'm9', align: 'center', color: '#c8d0ff', outline: null });
+    const rec = Store.data.best[recKey(car.id, T.id)];
+    drawText(c, rec ? '내 기록 ' + fmtTime(rec.total) + ' · 최고 ' + rec.place + '위' : '아직 안 달려 봤어요', x + cw / 2, ty + 28, { font: 's7', align: 'center', color: rec ? '#ffd23a' : '#8890b8', outline: null });
+    UI.add(x, y, cw, ch, () => { Game.trkSel = i; Game.chooseTrack(i); });
+  });
+  brickButton(c, 6, H - 20, 44, 14, '◀ 차', '#3b4a8a', () => { Sfx.back(); Game.toSelect(); }, { font: 'm9' });
+  drawText(c, Input.touch ? '달리고 싶은 트랙을 눌러요' : '← → 고르고 Enter 출발 · Esc 뒤로', W / 2 + 20, H - 18, { font: 'm9', align: 'center', color: '#c8d0ff', outline: null });
 }
 
 // ---------- results ----------
@@ -3819,6 +4242,7 @@ function boot(hot) {
         Game.setPaused(!Game.paused); return true;
       }
       if (Game.mode === 'select') { Sfx.back(); Game.toTitle(); return true; }
+      if (Game.mode === 'track') { Sfx.back(); Game.toSelect(); return true; }
     } catch (e) { /* fall through to quitting */ }
     return false;
   };
