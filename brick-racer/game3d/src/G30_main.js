@@ -463,8 +463,8 @@ const Game = {
 };
 
 // ---------- boot ----------
-function boot() {
-  Store.load();
+function boot(hot) {
+  Store.load(hot);
   try { GFX.init(); } catch (e) {
     $('loadMsg').textContent = '이 기기에서는 3D 그래픽(WebGL)을 쓸 수 없어요.';
     return;
@@ -503,6 +503,8 @@ function boot() {
     // run the simulation quickly without drawing (tests)
     window.__br.sim = sec => { for (let i = 0, n = Math.round(sec * 60); i < n; i++) { Input.poll(); Game.update(1 / 60); Input.endFrame(); } };
   }
+  // keep records, names and settings when the host reloads the page
+  try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(() => JSON.parse(JSON.stringify(Store.data))); } catch (e) { /* not in a host */ }
   let last = performance.now();
   const frame = now => {
     requestAnimationFrame(frame);
@@ -522,4 +524,5 @@ function boot() {
   };
   requestAnimationFrame(frame);
 }
-boot();
+const __hot = window.claude && window.claude.hot;
+if (__hot && __hot.ready) __hot.ready(boot); else boot((__hot && __hot.data) || {});
