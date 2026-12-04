@@ -1,0 +1,10 @@
+{
+  "name": "brick-racer-3d",
+  "private": true,
+  "description": "Brick Racer 3D: bundled into one offline HTML file by build.py",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "esbuild": "0.24.0",
+    "three": "0.170.0"
+  }
+}

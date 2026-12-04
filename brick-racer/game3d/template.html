@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- artifact:start -->
+<title>브릭 레이서</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/*FONTS*/
+/*CSS*/
+</style>
+<div id="stage">
+  <canvas id="gl" aria-label="브릭 레이서 3D 레이싱 화면"></canvas>
+  <div id="ui">
+    <div id="hud" hidden>
+      <div class="hud-tl">
+        <div class="pos"><b id="hPos">1</b><i>/<span id="hPosOf">6</span></i></div>
+        <div class="laps"><small>LAP</small><b id="hLap">1/3</b></div>
+      </div>
+      <div class="hud-tr">
+        <div class="times"><div><small>TIME</small><b id="hTime">0:00.00</b></div><div class="best"><small>BEST</small><b id="hBest">-:--.--</b></div></div>
+        <canvas id="hMap" width="200" height="150"></canvas>
+      </div>
+      <div class="hud-speed" id="hSpeedBox">
+        <svg viewBox="0 0 220 130" aria-hidden="true">
+          <path class="arc-bg" d="M22 118 A 92 92 0 0 1 198 118"/>
+          <path class="arc" id="hArc" d="M22 118 A 92 92 0 0 1 198 118"/>
+        </svg>
+        <div class="spd"><b id="hSpd">0</b><small>km/h</small></div>
+        <div class="nitro" id="hNitroBox"><div class="bar"><i id="hNitro"></i><s></s><s></s></div><span>NITRO</span></div>
+      </div>
+      <div class="hud-coins"><span class="stud" aria-hidden="true"></span><b id="hCoins">0</b></div>
+      <div id="hDrift" aria-hidden="true"><i></i></div>
+      <button id="bPause" class="ibtn" aria-label="잠깐 멈춤">❚❚</button>
+    </div>
+    <div id="touch" hidden>
+      <div class="tc left">
+        <button class="tb nitro" data-k="nitro">NITRO</button>
+        <button class="tb drift" data-k="drift">드리프트</button>
+        <button class="tb steer" data-k="left" aria-label="왼쪽">◀</button>
+      </div>
+      <div class="tc right">
+        <button class="tb nitro" data-k="nitro">NITRO</button>
+        <button class="tb drift" data-k="drift">드리프트</button>
+        <button class="tb steer" data-k="right" aria-label="오른쪽">▶</button>
+      </div>
+    </div>
+    <div id="lights" hidden><div class="lamps"><i></i><i></i><i></i><i></i><i></i></div><p id="lightsHint"></p></div>
+    <div id="msg" aria-live="polite"></div>
+    <div id="pops"></div>
+    <div id="flashcut"></div>
+
+    <section id="sLoad" class="screen">
+      <div class="logo"><b>브릭 레이서</b><small>BRICK RACER</small></div>
+      <div class="bar"><i id="loadBar"></i></div>
+      <p id="loadMsg">브릭 상자 여는 중...</p>
+    </section>
+
+    <section id="sTitle" class="screen" hidden>
+      <div class="logo big"><b>브릭 레이서</b><small>BRICK RACER</small></div>
+      <p class="press">화면을 눌러서 시작!</p>
+      <div class="corner-l"><button class="ibtn" id="bSound" aria-label="소리 켜기/끄기">♪</button></div>
+      <p class="credit">글꼴: Black Han Sans · Russo One (SIL OFL)</p>
+    </section>
+
+    <section id="sSelect" class="screen" hidden>
+      <header class="top"><h2>내 차 고르기</h2><button class="chip" id="bDiff">난이도: 보통</button></header>
+      <div class="sel-info">
+        <span class="tag-mine">직접 만든 차!</span>
+        <div class="name-row"><h1 id="selName">타이거 밴</h1><button class="chip small" id="bRename">이름</button></div>
+        <p class="sel-tag" id="selTag"></p>
+        <div class="stats" id="selStats"></div>
+        <p class="sel-desc" id="selDesc"></p>
+        <p class="sel-rec" id="selRec"></p>
+      </div>
+      <button class="arrow l" id="bPrev" aria-label="이전 차">◀</button>
+      <button class="arrow r" id="bNext" aria-label="다음 차">▶</button>
+      <footer class="bottom"><button class="btn ghost" id="bSelBack">처음</button><p class="hint" id="selHint">끌어서 돌려 볼 수 있어요</p><button class="btn go" id="bSelGo">다음 ▶</button></footer>
+    </section>
+
+    <section id="sTrack" class="screen" hidden>
+      <header class="top"><h2>트랙 고르기</h2></header>
+      <div class="cards" id="trackCards"></div>
+      <footer class="bottom"><button class="btn ghost" id="bTrkBack">◀ 차</button><p class="hint">달리고 싶은 트랙을 눌러요</p><span></span></footer>
+    </section>
+
+    <section id="sPause" class="screen dim" hidden>
+      <h2>잠깐 멈춤</h2>
+      <div class="menu" id="pauseMenu"></div>
+      <p class="hint keys">← → 운전 · 엑셀 자동 · ↓ 브레이크 · Space 드리프트 · ↑ 니트로 · R 코스 복귀</p>
+    </section>
+
+    <section id="sResult" class="screen dim" hidden>
+      <div class="res">
+        <h1 id="resPlace">우승!</h1>
+        <ol id="resList"></ol>
+        <p class="res-laps" id="resLaps"></p>
+        <p class="res-info" id="resInfo"></p>
+        <p class="res-rec" id="resRec"></p>
+        <div class="row"><button class="btn go" id="bAgain">다시 달리기</button><button class="btn" id="bResCar">차 바꾸기</button><button class="btn ghost" id="bResTitle">처음으로</button></div>
+      </div>
+    </section>
+  </div>
+</div>
+<div id="nameBox" hidden>
+  <form id="nameForm" autocomplete="off">
+    <label for="nameInput">차 이름 짓기</label>
+    <input id="nameInput" maxlength="10" enterkeyhint="done" spellcheck="false">
+    <div class="row"><button type="submit" class="ok">확인</button><button type="button" id="nameReset">원래 이름</button><button type="button" id="nameCancel">취소</button></div>
+    <small>10글자까지 지을 수 있어요.</small>
+  </form>
+</div>
+<script>//JS</script>
+<!-- artifact:end -->
+</body>
+</html>
