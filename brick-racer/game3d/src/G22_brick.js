@@ -119,8 +119,8 @@ function meshVoxels(m, scale = MM) {
   const val = p => { const k = at(p[0], p[1], p[2]); return k < 0 ? 0 : V[k]; };
   const own = p => { const k = at(p[0], p[1], p[2]); return k < 0 ? 0 : OWN[k]; };
   const trans = c => c && PAL[c].a < 1;
-  const out = { opaque: new GeoBuf(false), trans: new GeoBuf(true), head: new GeoBuf(false), tail: new GeoBuf(false) };
-  const kindOf = c => (c === C.tyel ? out.head : c === C.tred ? out.tail : trans(c) ? out.trans : out.opaque);
+  const out = { opaque: new GeoBuf(false), trans: new GeoBuf(true), head: new GeoBuf(false), tail: new GeoBuf(false), brake: new GeoBuf(false) };
+  const kindOf = c => (c === C.tyel ? out.head : c === C.tred ? out.tail : c === C.bred ? out.brake : trans(c) ? out.trans : out.opaque);
   for (let a = 0; a < 3; a++) {
     const u = (a + 1) % 3, v = (a + 2) % 3, du = dims[u], dv = dims[v];
     const cm = new Uint8Array(du * dv), om = new Uint16Array(du * dv), fm = new Uint8Array(du * dv), seen = new Uint8Array(du * dv);
@@ -204,10 +204,10 @@ function meshVoxels(m, scale = MM) {
   if (m.cyls3d) for (const cy of m.cyls3d) {
     const h = cy.zb - cy.za, g = new THREE.CylinderGeometry(cy.r * scale, cy.r * scale, h * scale, GFX.lite ? 10 : 18, 1, false);
     const mt = new THREE.Matrix4().makeTranslation(cy.cx * scale, (cy.za + h / 2) * scale, cy.cy * scale);
-    (trans(cy.c) ? out.trans : out.opaque).append(g, PAL3[cy.c], mt);
+    (trans(cy.c) ? out.trans : cy.c === C.bred ? out.brake : out.opaque).append(g, PAL3[cy.c], mt);
     g.dispose();
   }
-  return { opaque: out.opaque.build(), trans: out.trans.build(), head: out.head.build(), tail: out.tail.build() };
+  return { opaque: out.opaque.build(), trans: out.trans.build(), head: out.head.build(), tail: out.tail.build(), brake: out.brake.build() };
 }
 
 // ---------- wheels ----------
@@ -266,6 +266,11 @@ function studGeo() {
   return (_studGeo.g = g);
 }
 
+const _glow = { m: null };
+function M_brakeGlow() {
+  if (!_glow.m) { _glow.m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); _glow.m.color.setRGB(1.9, 1.2, 1.2); }
+  return _glow.m;
+}
 // one car on screen: body (leans and pitches), wheels (spin + steer), lights, nitro flame
 class CarView {
   constructor(def) {
@@ -286,6 +291,10 @@ class CarView {
     this.headMat = M.head; this.tailMat = M.tail.clone();
     add(A.mesh.head, M.head, false);
     add(A.mesh.tail, this.tailMat, false);
+    // the car's own red bricks at the back light up when braking
+    // (lit: a flat, un-tone-mapped red so it reads as a lamp instead of washing out to orange)
+    this.brakeMesh = add(A.mesh.brake, M.brick, true);
+    this.brakeOn = false;
     if (A.studs.length) {
       const sm = new THREE.InstancedMesh(studGeo(), M.stud, A.studs.length);
       const mt = new THREE.Matrix4();
@@ -354,6 +363,7 @@ class CarView {
     // brake lights
     const br = car.ctrl.brake || (car.player && car.fwdSpeed > 20 && car.ctrl.throttle === 0);
     this.tailMat.color.setScalar(br ? 6 : 1.6);
+    if (this.brakeMesh && br !== this.brakeOn) { this.brakeOn = br; this.brakeMesh.material = br ? M_brakeGlow() : BrickMats.get().brick; }
     // flame
     const f = this.flame;
     if (car.boostT > 0 || car.nitroT > 0) {

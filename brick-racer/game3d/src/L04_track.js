@@ -2,8 +2,11 @@
 //  track: spline centreline, baked baseplate map, surfaces,
 //  collision distance field, racing line + speed profile
 // ============================================================
-const MW = 2048, MH = 1536;
-const RH = 40;          // road half width (px)
+// world scale: the tracks below are drawn on a 2048x1536 sheet and blown up by WK, so the road is wider and the
+// curves gentler compared with the (unchanged) cars
+const WK = 1.375;
+const MW = 2048 * WK, MH = 1536 * WK;   // 2816 x 2112
+const RH = 40 * WK;     // road half width (px)
 const CURB = 7;         // curb width (px)
 const SPX = 0.34;       // sprite scale: px per mm
 const KOBL = 0.62;      // oblique height factor
@@ -61,6 +64,14 @@ const TRACKS = [
     startAt: [880, 210]
   }
 ];
+for (const d of TRACKS) {
+  const P = p => p.map((v, i) => (i < 2 ? v * WK : v));
+  d.ctrl = d.ctrl.map(P);
+  d.water = d.water.map(w => (w.e ? { e: w.e.map((v, i) => (i < 4 ? v * WK : v)) } : { line: w.line.map(P), w: w.w * WK }));
+  d.sand = d.sand.map(s => s.map(P)); d.tireWalls = d.tireWalls.map(s => s.map(P));
+  d.padsAt = d.padsAt.map(P); d.rampAt = P(d.rampAt); d.startAt = P(d.startAt);
+  d.coinsAt = d.coinsAt.map(c => [c[0] * WK, c[1] * WK, c[2] * WK]);
+}
 let TrackDef = TRACKS[0];
 
 // colours and patterns per theme

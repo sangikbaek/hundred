@@ -18,6 +18,8 @@ defCol('cream', '#fff1c9'); defCol('navy', '#24306b');
 defCol('glass', '#d4f1ff', 0.30); defCol('smoke', '#353a48', 0.58);
 defCol('tred', '#ff3b2b', 0.85); defCol('tyel', '#fff07a', 0.9); defCol('tblue', '#7fd8ff', 0.6);
 defCol('cryst', '#7ff0ff', 0.72); defCol('crystp', '#d98cff', 0.72); defCol('gold', '#e8b730');
+// red parts the builder put at the back of a car: an ordinary red brick that glows when braking
+defCol('bred', '#da2a1d');
 
 class Vox {
   static rec3d = false;

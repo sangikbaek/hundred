@@ -80,6 +80,7 @@ const World = {
     // houses
     const houses = [[600, 1120], [1410, 1170], [1260, 300], [820, 160], [1340, 860], [130, 1440], [1920, 600]];
     houses.forEach(([x, y], i) => {
+      x *= WK; y *= WK;
       if (!this.freeAt(x, y, 36, 40)) return;
       const turn = rng() < 0.5;
       this.addStatic('house', x, y, turn ? this.rect(34, 44) : this.rect(44, 34), { rad: 40, v: i, yaw: turn ? Math.PI / 2 : 0 });
@@ -96,11 +97,11 @@ const World = {
     }
     // trees: pines in the west, round trees elsewhere, bushes everywhere
     let tries = 0, placed = 0;
-    while (placed < 300 && tries < 12000) {
+    while (placed < 300 * WK * WK * 0.8 && tries < 20000) {
       tries++;
       const x = 30 + rng() * (MW - 60), y = 30 + rng() * (MH - 60);
       const kind = rng();
-      const isPine = x < 760 ? kind < 0.65 : kind < 0.2;
+      const isPine = x < 760 * WK ? kind < 0.65 : kind < 0.2;
       const isBush = kind > 0.8;
       const r = isBush ? 10 : 15;
       if (!this.freeAt(x, y, r, isBush ? 24 : 38)) continue;
@@ -113,10 +114,11 @@ const World = {
   },
   sceneSpace(rng, P0) {
     this.addStatic('station', P0.x - 60, P0.y - RH - 82, this.rect(420, 60), { rad: 0, w: 420, d: 60 });
-    this.addStatic('launch', 1420, 470, { r: 34 }, { rad: 60 });
+    this.addStatic('launch', 1420 * WK, 470 * WK, { r: 34 }, { rad: 60 });
     const L = [['dome', 1000, 410], ['dome', 1500, 1080], ['dome', 560, 1040], ['dome', 1660, 560], ['ant', 860, 420], ['ant', 1690, 1150], ['ant', 600, 640],
       ['rocket', 390, 1150], ['rocket', 640, 1445], ['dome', 1900, 1450], ['ant', 120, 700]];
     L.forEach(([k, x, y], i) => {
+      x *= WK; y *= WK;
       const big = k === 'dome' ? 40 : 20;
       if (!this.freeAt(x, y, big, 40)) return;
       if (k === 'dome') this.addStatic('dome', x, y, { r: 22 }, { rad: 44, v: i });

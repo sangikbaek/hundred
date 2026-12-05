@@ -23,7 +23,7 @@ function buildVan() {
   m.box(-64, -16, 6.4, -54, 16, 16, O);
   m.plate(-8, -3, 5, 16, 6, C.white);                        // floor 6x16
   // corner pillars, five bricks each (bottom to top)
-  for (const [sx, top] of [[2, Y], [-8, R]]) {
+  for (const [sx, top] of [[2, Y], [-8, C.bred]]) {        // the red bricks on the rear pillars are the brake lights
     for (const sy of [-3, 1]) {
       [Y, Y, Y, O, top].forEach((c, k) => m.brick(sx, sy, 6 + k * 3, 6, 2, 3, c));
     }
@@ -39,9 +39,8 @@ function buildVan() {
   m.box(-64, -8, fz(0), -56, 8, fz(1), C.white);
   m.box(-64, -8, fz(1), -56, 8, fz(5), C.smoke);
   m.box(-64, -8, fz(3), -56, 0, fz(4), C.white);
-  // small lights on the bumpers
+  // small headlights on the front bumper (the car has no extra tail lights: see the rear pillars)
   m.box(64, -14, 9, 65.6, -9, 13.8, C.tyel); m.box(64, 9, 9, 65.6, 14, 13.8, C.tyel);
-  m.box(-65.6, -14, 9, -64, -9, 13.8, C.tred); m.box(-65.6, 9, 9, -64, 14, 13.8, C.tred);
   // roof: blue 4 | white 10 | blue 4
   m.plate(5, -3, 21, 4, 6, C.blue);
   m.plate(-5, -3, 21, 10, 6, C.white);
@@ -65,7 +64,6 @@ function buildBuggy() {
   m.plate(-5, -3, 5, 10, 6, C.white);                       // floor 6x10
   m.box(32, -24, 9.6, 40, -16, 16, C.orange); m.box(32, 16, 9.6, 40, 24, 16, C.orange);
   m.box(-40, -24, 9.6, -32, -16, 16, C.orange); m.box(-40, 16, 9.6, -32, 24, 16, C.orange);
-  m.box(-41.6, -22, 11, -40, -17, 15, C.tred); m.box(-41.6, 17, 11, -40, 22, 15, C.tred);
   m.box(40, -22, 11, 41.6, -17, 15, C.tyel); m.box(40, 17, 11, 41.6, 22, 15, C.tyel);
   // black window frames with smoked doors on both sides
   for (const s of [-1, 1]) {
@@ -92,7 +90,7 @@ function buildBuggy() {
   for (const s of [-1, 1]) {
     const y0 = s < 0 ? -24 : 16, y1 = y0 + 8;
     m.box(-40, y0, 19.2, -32, y1, 28.8, C.white);
-    m.cylZ(-36, (y0 + y1) / 2, 28.8, 38.4, 3.8, C.red);
+    m.cylZ(-36, (y0 + y1) / 2, 28.8, 38.4, 3.8, C.bred);   // red round bricks = brake lights
     m.box(-40, y0, 38.4, -32, y1, 57.6, C.orange);
     m.box(-40, y0, 57.6, -32, y1, 60.8, C.white);
     m.box(-56, y0, 60.8, -32, y1, 64, C.white);
