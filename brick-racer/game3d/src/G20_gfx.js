@@ -47,30 +47,44 @@ const FinalShader = {
     }`
 };
 
+// materials: physically based shading on capable screens; cheap Lambert / Phong in light mode
+// (light mode exists for phones and tablets, whose GPUs choke on PBR + reflections + post effects)
+const PBR_ONLY = new Set(['roughness', 'metalness', 'roughnessMap', 'metalnessMap', 'envMap', 'envMapIntensity', 'clearcoat', 'clearcoatRoughness',
+  'clearcoatMap', 'clearcoatNormalMap', 'ior', 'reflectivity', 'sheen', 'sheenColor', 'sheenRoughness', 'transmission', 'thickness',
+  'attenuationColor', 'attenuationDistance', 'specularIntensity', 'specularColor', 'iridescence', 'anisotropy', 'dispersion',
+  'normalMap', 'normalScale', 'bumpMap', 'bumpScale']);
+function liteParams(p) { const q = {}; for (const k in p) if (!PBR_ONLY.has(k)) q[k] = p[k]; return q; }
+// matte surfaces (ground, trees, buildings)
+const MStd = (p = {}) => GFX.lite ? new THREE.MeshLambertMaterial(liteParams(p)) : new THREE.MeshStandardMaterial(p);
+// glossy plastic (the brick cars, studs, glass)
+const MPhys = (p = {}) => GFX.lite ? new THREE.MeshPhongMaterial(Object.assign({ shininess: 60, specular: 0x2c2c2c }, liteParams(p))) : new THREE.MeshPhysicalMaterial(p);
+
 const GFX = {
   r: null, scene: null, cam: null, comp: null, pmrem: null,
-  q: 2, w: 1, h: 1, pr: 1, mobile: false, post: true, frameMs: [], qLocked: false,
+  q: 2, w: 1, h: 1, pr: 1, mobile: false, post: true, lite: false, frameMs: [], qLocked: false, hinted: false, dyn: 1,
   init() {
     const cv = document.getElementById('gl');
+    let coarse = false;
+    try { coarse = matchMedia('(pointer: coarse)').matches; } catch (e) { /* ignore */ }
+    this.mobile = coarse || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+    // 0 light (default on phones and tablets), 1 normal, 2 fancy (default on computers)
+    const saved = Store.data.gfxMode;
+    this.qLocked = saved === 0 || saved === 1 || saved === 2;
+    this.q = this.qLocked ? saved : (this.mobile ? 0 : 2);
+    this.lite = this.q === 0;
     let r;
     try {
-      r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance', stencil: false });
+      r = new THREE.WebGLRenderer({ canvas: cv, antialias: !this.lite, powerPreference: 'high-performance', stencil: false });
     } catch (e) { throw new Error('WebGL을 쓸 수 없어요'); }
     this.r = r;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.0;
-    r.shadowMap.enabled = true;
+    r.shadowMap.enabled = !this.lite;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
-    let coarse = false;
-    try { coarse = matchMedia('(pointer: coarse)').matches; } catch (e) { /* ignore */ }
-    this.mobile = coarse || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
-    const saved = Store.data.gfx;
-    this.q = saved === 0 || saved === 1 || saved === 2 ? saved : (this.mobile ? 1 : 2);
-    if (saved === 0 || saved === 1 || saved === 2) this.qLocked = true;
     this.scene = new THREE.Scene();
     this.cam = new THREE.PerspectiveCamera(62, 16 / 9, 0.6, 16000);
-    this.pmrem = new THREE.PMREMGenerator(r);
-    this.buildComposer();
+    if (!this.lite) { this.pmrem = new THREE.PMREMGenerator(r); this.buildComposer(); }
+    this.post = !this.lite;
     this.resize();
     addEventListener('resize', () => this.resize());
   },
@@ -90,21 +104,27 @@ const GFX = {
   },
   setQuality(q, persist) {
     q = clamp(q | 0, 0, 2);
-    if (persist) { Store.data.gfx = q; Store.save(); this.qLocked = true; }
-    if (q === this.q && this.comp) return;
+    if (persist) { Store.data.gfxMode = q; Store.save(); this.qLocked = true; }
+    if (q === this.q) return false;
+    // light mode builds different materials: switching in or out of it needs a fresh start
+    if ((q === 0) !== this.lite) {
+      if (persist) { try { location.reload(); } catch (e) { /* ignore */ } }
+      return true;
+    }
     this.q = q;
     this.buildComposer();
     this.resize();
     if (World3.sun) World3.applyShadowQuality();
+    return false;
   },
   pixelRatio() {
     const dpr = window.devicePixelRatio || 1;
     const cap = this.q >= 2 ? 2 : this.q === 1 ? 1.5 : 1;
     let pr = Math.min(dpr, cap);
-    // keep the pixel count sane on big tablets / 4k screens
-    const px = this.w * this.h * pr * pr, lim = this.q >= 2 ? 3.7e6 : this.q === 1 ? 1.4e6 : 0.75e6;
+    // keep the pixel count sane on big tablets / 4k screens (light mode: about 960x570 at most)
+    const px = this.w * this.h * pr * pr, lim = (this.q >= 2 ? 3.7e6 : this.q === 1 ? 1.4e6 : 0.55e6) * this.dyn;
     if (px > lim) pr *= Math.sqrt(lim / px);
-    return Math.max(0.5, pr);
+    return Math.max(0.4, pr);
   },
   resize() {
     const st = document.getElementById('stage');
@@ -126,14 +146,25 @@ const GFX = {
       this.comp.render();
     } else this.r.render(scene, cam);
   },
-  // watch the frame time while racing and step the quality down on slow phones
+  // watch the frame time while racing and step the quality down on slow screens
   watch(dtMs) {
-    if (this.qLocked || this.q === 0) return;
+    if (this.lite) {
+      // light mode on a very slow tablet: render fewer pixels until it keeps up (only ever steps down)
+      this.frameMs.push(dtMs);
+      if (this.frameMs.length < 90) return;
+      const a = this.frameMs.slice().sort((x, y) => x - y), med = a[a.length >> 1];
+      this.frameMs.length = 0;
+      if (med > 22 && this.dyn > 0.45) { this.dyn = Math.max(0.45, this.dyn * 0.75); this.resize(); console.log('pixels ->', this.dyn); }
+      return;
+    }
+    if (this.qLocked) return;
     this.frameMs.push(dtMs);
-    if (this.frameMs.length < 150) return;
+    if (this.frameMs.length < 120) return;
     const a = this.frameMs.slice().sort((x, y) => x - y);
     const med = a[a.length >> 1];
     this.frameMs.length = 0;
-    if (med > 24) { this.setQuality(this.q - 1); console.log('quality ->', this.q); }
+    if (med <= 24) return;
+    if (this.q === 2) { this.setQuality(1); console.log('quality ->', this.q); }
+    else if (!this.hinted && med > 30) { this.hinted = true; Hud.show('느리면 일시정지 → 그래픽: 가볍게', '', '#9fe6ff', 3); }
   }
 };

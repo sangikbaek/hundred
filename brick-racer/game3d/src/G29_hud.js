@@ -36,6 +36,14 @@ const Hud = {
   // set hidden / text / class only when it changes (no layout churn)
   show_(id, on) { if (this.vis[id] !== on) { this.vis[id] = on; $(id).hidden = !on; } },
   text(id, s) { if (this.txt[id] !== s) { this.txt[id] = s; $(id).textContent = s; } },
+  sty(k, el, prop, v) { if (this.vis[k] !== v) { this.vis[k] = v; el.style[prop] = v; } },
+  // light mode has no post pass, so screen flashes are a plain DOM layer that only exists while it shows
+  flashFx(c, a) {
+    a = Math.round(Math.min(0.8, a) * 20) / 20;
+    const v = a > 0 ? 'rgba(' + [c.r, c.g, c.b].map(x => Math.round(255 * Math.pow(clamp(x, 0, 1), 1 / 2.2))).join(',') + ',' + a + ')' : '';
+    if (this.vis.flashFx === v) return;
+    this.vis.flashFx = v; const e = $('flashfx'); e.style.background = v; e.style.display = v ? 'block' : 'none';
+  },
   cls(id, c, on) { const k = id + '.' + c; if (this.vis[k] !== on) { this.vis[k] = on; $(id).classList.toggle(c, on); } },
   onResize() { /* CSS does the layout */ },
   // ---------- which layers are visible ----------
@@ -93,10 +101,10 @@ const Hud = {
     const kmh = Math.round(Math.max(0, p.fwdSpeed) * KMH);
     this.text('hSpd', String(kmh));
     const frac = clamp(Math.max(0, p.fwdSpeed) / (p.def.maxV * 1.5), 0, 1);
-    $('hArc').style.strokeDashoffset = String(277 * (1 - frac));
+    this.sty('arc', $('hArc'), 'strokeDashoffset', String(Math.round(277 * (1 - frac))));
     this.cls('hSpeedBox', 'boosting', p.boostT > 0 || p.nitroT > 0);
     // nitro gauge
-    $('hNitro').style.width = (p.nitroT > 0 && p.nitro < 0.01 ? clamp(p.nitroT / (p.nitroBig ? 3.1 : 1.6), 0, 1) * 100 : p.nitro * 100).toFixed(1) + '%';
+    this.sty('nitro', $('hNitro'), 'width', (Math.round((p.nitroT > 0 && p.nitro < 0.01 ? clamp(p.nitroT / (p.nitroBig ? 3.1 : 1.6), 0, 1) : p.nitro) * 200) / 2) + '%');
     const ready = p.nitro >= 1 / 3 - 1e-4, full = p.nitro >= 0.995 || (p.nitroBig && p.nitroT > 0);
     this.cls('hNitroBox', 'ready', ready); this.cls('hNitroBox', 'full', full);
     if (this.nitroReady !== ready) { this.nitroReady = ready; for (const b of document.querySelectorAll('.tb.nitro')) b.classList.toggle('ready', ready); }
@@ -109,9 +117,9 @@ const Hud = {
       const lv = p.driftLv, a = lv === 0 ? 0 : DRIFT_LV[lv - 1], b = DRIFT_LV[Math.min(2, lv)];
       const f = lv >= 3 ? 1 : clamp((p.driftCharge - a) / (b - a), 0, 1);
       const i = dr.firstElementChild;
-      i.style.width = (f * 100).toFixed(1) + '%';
-      i.style.background = ['#ffffff', '#7fe0ff', '#ffd23a', '#ff7ae6'][lv];
-      i.style.color = i.style.background;
+      this.sty('dw', i, 'width', (Math.round(f * 200) / 2) + '%');
+      const dc = ['#ffffff', '#7fe0ff', '#ffd23a', '#ff7ae6'][lv];
+      this.sty('db', i, 'background', dc); this.sty('dc', i, 'color', dc);
     }
     // start lights
     if (R.phase === 'intro' || R.phase === 'count' || R.phase === 'run') {

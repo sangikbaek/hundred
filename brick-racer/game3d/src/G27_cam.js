@@ -151,20 +151,19 @@ const Garage = {
     const sc = this.scene = new THREE.Scene();
     sc.background = new THREE.Color(0x060914);
     sc.fog = new THREE.Fog(0x060914, 260, 620);
-    const env = GFX.pmrem.fromScene(new RoomEnvironment(), 0.04);
-    sc.environment = env.texture; sc.environmentIntensity = 0.32;
+    if (!GFX.lite) { const env = GFX.pmrem.fromScene(new RoomEnvironment(), 0.04); sc.environment = env.texture; sc.environmentIntensity = 0.32; }
     this.cam = new THREE.PerspectiveCamera(36, GFX.w / GFX.h, 1, 2000);
     // glossy floor + turntable with a glowing rim
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(700, 72).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0b0f1d, roughness: 0.35, metalness: 0.4 }));
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(700, 72).rotateX(-Math.PI / 2), MStd({ color: 0x0b0f1d, roughness: 0.35, metalness: 0.4 }));
     floor.receiveShadow = true; sc.add(floor);
-    const tt = new THREE.Mesh(new THREE.CylinderGeometry(56, 58, 3.2, 72), new THREE.MeshStandardMaterial({ color: 0x1a2034, roughness: 0.45, metalness: 0.5 }));
+    const tt = new THREE.Mesh(new THREE.CylinderGeometry(56, 58, 3.2, 72), MStd({ color: 0x1a2034, roughness: 0.45, metalness: 0.5 }));
     tt.position.y = 1.6; tt.receiveShadow = true; sc.add(tt);
     this.table = tt;
     const rim = new THREE.Mesh(new THREE.TorusGeometry(57, 0.6, 8, 120).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.95, 0.1) }));
     rim.position.y = 3.25; sc.add(rim);
     // yellow studs around the turntable edge (so it reads as a brick plate)
     const sg = new THREE.CylinderGeometry(2.2, 2.2, 1.6, 16);
-    const sm = new THREE.InstancedMesh(sg, new THREE.MeshPhysicalMaterial({ color: 0xffc21a, roughness: 0.3, clearcoat: 0.6 }), 36);
+    const sm = new THREE.InstancedMesh(sg, MPhys({ color: 0xffc21a, roughness: 0.3, clearcoat: 0.6 }), 36);
     const mt = new THREE.Matrix4();
     for (let i = 0; i < 36; i++) { const a = (i / 36) * TAU; mt.makeTranslation(Math.cos(a) * 50, 4, Math.sin(a) * 50); sm.setMatrixAt(i, mt); }
     sm.castShadow = true; tt.add(sm); sm.position.y = -1.6;
@@ -172,7 +171,7 @@ const Garage = {
     // a curved wall of giant bricks behind
     const bricks = [], cols = [0x1d63d6, 0xda2a1d, 0xffcb22, 0x2e8f3e, 0x1b2448, 0x232d58];
     const bg = new THREE.BoxGeometry(46, 22, 26);
-    const bm = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.05 });
+    const bm = MStd({ roughness: 0.4, metalness: 0.05 });
     const rows = 7, perRow = 26;
     const wall = new THREE.InstancedMesh(bg, bm, rows * perRow);
     let n = 0;
@@ -191,12 +190,12 @@ const Garage = {
     // lights: warm key, cool rim, soft fill
     const key = new THREE.SpotLight(0xfff1dc, 4.2, 0, 0.42, 0.55, 0);
     key.position.set(-150, 230, 160); key.target.position.set(0, 6, 0);
-    key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0005; key.shadow.camera.near = 50; key.shadow.camera.far = 700;
+    key.castShadow = !GFX.lite; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0005; key.shadow.camera.near = 50; key.shadow.camera.far = 700;
     sc.add(key, key.target);
     const rimL = new THREE.SpotLight(0x5fb6ff, 3.5, 0, 0.5, 0.7, 0);
     rimL.position.set(170, 120, -210); rimL.target.position.set(0, 8, 0);
     sc.add(rimL, rimL.target);
-    sc.add(new THREE.HemisphereLight(0x8fa8ff, 0x10121c, 0.35));
+    sc.add(new THREE.HemisphereLight(0x8fa8ff, 0x10121c, GFX.lite ? 1.1 : 0.35));
     this.built = true;
   },
   fake(def) {

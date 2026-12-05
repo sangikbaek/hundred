@@ -151,8 +151,8 @@ const Fx = {
   shake: 0, flash: 0, flashCol: new THREE.Color(1, 1, 1), hitstop: 0, kick: 0, ca: 0, lines: 0, coinCombo: 0, coinComboT: 0,
   glow: null, puff: null, rings: [], pops: [],
   init(scene) {
-    this.glow = new PointPool(GFX.mobile ? 1100 : 1800, true);
-    this.puff = new PointPool(GFX.mobile ? 600 : 1000, false);
+    this.glow = new PointPool(GFX.lite ? 520 : GFX.mobile ? 1100 : 1800, true);
+    this.puff = new PointPool(GFX.lite ? 300 : GFX.mobile ? 600 : 1000, false);
     scene.add(this.glow.pts, this.puff.pts);
     Skids.init(scene);
     const rg = new THREE.RingGeometry(0.78, 1, 56); rg.rotateX(-Math.PI / 2);

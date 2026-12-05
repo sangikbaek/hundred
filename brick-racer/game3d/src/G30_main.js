@@ -326,14 +326,14 @@ const Game = {
     if (v) Hud.showPause();
   },
   pauseItems() {
-    const q = ['낮음', '보통', '높음'][GFX.q];
+    const q = ['가볍게', '보통', '화려하게'][GFX.q];
     return [
       ['계속하기', () => this.setPaused(false)],
       ['다시 시작', () => { this.setPaused(false); this.newRace(Store.data.car, false); }],
       ['차 고르기', () => { this.setPaused(false); this.toSelect(); }],
       [Store.data.muted ? '소리 켜기' : '소리 끄기', () => { this.toggleMute(); Hud.showPause(); }],
       [Store.data.music ? '음악 끄기' : '음악 켜기', () => { Store.data.music = !Store.data.music; Store.save(); Snd.applyMute(); if (Snd.ok) Snd.mus.gain.setTargetAtTime(0, Snd.now(), 0.05); Hud.showPause(); }],
-      ['그래픽: ' + q, () => { GFX.setQuality((GFX.q + 2) % 3, true); Hud.showPause(); }]
+      ['그래픽: ' + q, () => { if (!GFX.setQuality((GFX.q + 1) % 3, true)) Hud.showPause(); }]
     ];
   },
   updatePause() {
@@ -427,12 +427,13 @@ const Game = {
   },
   render(dt) {
     Hud.sync();
-    const U = GFX.fin.uniforms;
+    const U = (GFX.fin || FinalShader).uniforms; // light mode has no post pass; the values just go unused
     U.uTime.value = this.t;
     if (this.mode === 'loading') return;
     if (this.mode === 'select') {
       Garage.update(dt, this.t, Hud.takeDrag());
       U.uBlur.value = 0; U.uLines.value = 0; U.uCA.value = 0; U.uFlash.value.w = 0; U.uVig.value = 0.6;
+      if (!GFX.post) Hud.flashFx(Fx.flashCol, 0);
       GFX.render(Garage.scene, Garage.cam);
       return;
     }
@@ -458,6 +459,7 @@ const Game = {
     U.uLines.value += (lines - U.uLines.value) * Math.min(1, dt * 8);
     U.uCA.value = ca; U.uVig.value = vig;
     U.uFlash.value.set(Fx.flashCol.r, Fx.flashCol.g, Fx.flashCol.b, Math.min(0.8, Fx.flash));
+    if (!GFX.post) Hud.flashFx(Fx.flashCol, Fx.flash);
     GFX.render(GFX.scene, GFX.cam);
   }
 };
@@ -499,7 +501,7 @@ function boot(hot) {
     } catch (e) { /* ignore */ }
   };
   if (/[?&]test/.test(location.search)) {
-    window.__br = { Game, Track, World, World3, Input, Store, Hud, Fx, Cam, Garage, GFX, CAR_DEFS, NameBox, Scenery, Skids };
+    window.__br = { Game, Track, World, World3, Input, Store, Hud, Fx, Cam, Garage, GFX, CAR_DEFS, NameBox, Scenery, Skids, THREE };
     // run the simulation quickly without drawing (tests)
     window.__br.sim = sec => { for (let i = 0, n = Math.round(sec * 60); i < n; i++) { Input.poll(); Game.update(1 / 60); Input.endFrame(); } };
   }
@@ -508,6 +510,8 @@ function boot(hot) {
   let last = performance.now();
   const frame = now => {
     requestAnimationFrame(frame);
+    // light mode on 120 Hz+ screens: draw every other refresh (60 fps), half the GPU work
+    if (GFX.lite && now - last < 10.5) return;
     const raw = Math.max(0, now - last);
     const dt = Math.min(0.05, raw / 1000);
     last = now;

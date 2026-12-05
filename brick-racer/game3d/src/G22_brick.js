@@ -30,7 +30,7 @@ void brickEdges(inout vec3 col) {
   col = mix(col, col * 1.32 + 0.04, bev * 0.6);
 }`;
 function brickMaterial(params, key) {
-  const m = new THREE.MeshPhysicalMaterial(Object.assign({ vertexColors: true, roughness: 0.3, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.14 }, params));
+  const m = MPhys(Object.assign({ vertexColors: true, roughness: 0.3, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.14 }, params));
   m.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aQuad;\nattribute vec4 aEdge;\nvarying vec4 vQuad;\nvarying vec4 vEdge;')
@@ -49,19 +49,19 @@ const BrickMats = {
     if (this._m) return this._m;
     const m = this._m = {};
     m.brick = brickMaterial({}, 'o');
-    m.glass = new THREE.MeshPhysicalMaterial({ vertexColors: true, transparent: true, roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, depthWrite: false });
-    m.stud = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.14 });
+    m.glass = MPhys({ vertexColors: true, transparent: true, roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, depthWrite: false });
+    m.stud = MPhys({ color: 0xffffff, roughness: 0.3, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.14 });
     m.head = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true });
     m.head.color.setScalar(1.35);
     m.tail = new THREE.MeshBasicMaterial({ vertexColors: true });
     m.tail.color.setScalar(1.6);
-    m.tire = new THREE.MeshStandardMaterial({ color: 0x16161a, roughness: 0.86, metalness: 0, side: THREE.DoubleSide, bumpMap: Tex.tread(), bumpScale: 1.2 });
-    m.dish = new THREE.MeshStandardMaterial({ color: 0x101014, roughness: 0.9 });
+    m.tire = MStd({ color: 0x16161a, roughness: 0.86, metalness: 0, side: THREE.DoubleSide, bumpMap: Tex.tread(), bumpScale: 1.2 });
+    m.dish = MStd({ color: 0x101014, roughness: 0.9 });
     m.rim = {
-      gun: new THREE.MeshStandardMaterial({ color: 0x4a4e57, roughness: 0.32, metalness: 0.85 }),
-      sport: new THREE.MeshStandardMaterial({ color: 0xd8dde4, roughness: 0.22, metalness: 1 }),
-      van: new THREE.MeshPhysicalMaterial({ color: 0xa9afb5, roughness: 0.3, clearcoat: 0.5 }),
-      kart: new THREE.MeshPhysicalMaterial({ color: 0xb8bec5, roughness: 0.3, clearcoat: 0.5 })
+      gun: MStd({ color: 0x4a4e57, roughness: 0.32, metalness: 0.85 }),
+      sport: MStd({ color: 0xd8dde4, roughness: 0.22, metalness: 1 }),
+      van: MPhys({ color: 0xa9afb5, roughness: 0.3, clearcoat: 0.5 }),
+      kart: MPhys({ color: 0xb8bec5, roughness: 0.3, clearcoat: 0.5 })
     };
     return m;
   }
@@ -202,7 +202,7 @@ function meshVoxels(m, scale = MM) {
   }
   // smooth round parts
   if (m.cyls3d) for (const cy of m.cyls3d) {
-    const h = cy.zb - cy.za, g = new THREE.CylinderGeometry(cy.r * scale, cy.r * scale, h * scale, 18, 1, false);
+    const h = cy.zb - cy.za, g = new THREE.CylinderGeometry(cy.r * scale, cy.r * scale, h * scale, GFX.lite ? 10 : 18, 1, false);
     const mt = new THREE.Matrix4().makeTranslation(cy.cx * scale, (cy.za + h / 2) * scale, cy.cy * scale);
     (trans(cy.c) ? out.trans : out.opaque).append(g, PAL3[cy.c], mt);
     g.dispose();
@@ -216,13 +216,13 @@ const WheelGeo = {
   tire() {
     if (this._c.tire) return this._c.tire;
     const prof = [[0.62, -0.5], [0.84, -0.5], [0.93, -0.48], [0.985, -0.42], [1.0, -0.32], [1.0, 0.32], [0.985, 0.42], [0.93, 0.48], [0.84, 0.5], [0.62, 0.5]];
-    const g = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 30);
+    const g = new THREE.LatheGeometry((GFX.lite ? prof.filter((_, i) => i !== 2 && i !== 7) : prof).map(([r, y]) => new THREE.Vector2(r, y)), GFX.lite ? 14 : 30);
     g.rotateX(Math.PI / 2);
     return (this._c.tire = g);
   },
   dish() {
     if (this._c.dish) return this._c.dish;
-    const g = new THREE.CircleGeometry(0.64, 24);
+    const g = new THREE.CircleGeometry(0.64, GFX.lite ? 12 : 24);
     g.translate(0, 0, 0.12);
     return (this._c.dish = g);
   },
@@ -231,15 +231,16 @@ const WheelGeo = {
     if (this._c[key]) return this._c[key];
     const parts = [];
     const n = style === 'sport' || style === 'gun' ? 10 : 6;
-    const lip = new THREE.CylinderGeometry(0.64, 0.64, 0.16, 30, 1, true); lip.rotateX(Math.PI / 2); lip.translate(0, 0, 0.36); parts.push(lip);
-    const face = new THREE.RingGeometry(0.52, 0.65, 30, 1); face.translate(0, 0, 0.44); parts.push(face);
+    const seg = GFX.lite ? 14 : 30;
+    const lip = new THREE.CylinderGeometry(0.64, 0.64, 0.16, seg, 1, true); lip.rotateX(Math.PI / 2); lip.translate(0, 0, 0.36); parts.push(lip);
+    const face = new THREE.RingGeometry(0.52, 0.65, seg, 1); face.translate(0, 0, 0.44); parts.push(face);
     for (let i = 0; i < n; i++) {
       const sp = new THREE.BoxGeometry(0.42, style === 'sport' || style === 'gun' ? 0.07 : 0.13, 0.08);
       sp.translate(0.33, 0, 0.4);
       sp.rotateZ((i / n) * TAU);
       parts.push(sp);
     }
-    const hub = new THREE.CylinderGeometry(0.17, 0.19, 0.16, 18); hub.rotateX(Math.PI / 2); hub.translate(0, 0, 0.42); parts.push(hub);
+    const hub = new THREE.CylinderGeometry(0.17, 0.19, 0.16, GFX.lite ? 8 : 18); hub.rotateX(Math.PI / 2); hub.translate(0, 0, 0.42); parts.push(hub);
     const g = mergeGeometries(parts.map(p => { const q = p.index ? p.toNonIndexed() : p; q.deleteAttribute('uv'); return q; }));
     return (this._c[key] = g);
   }
@@ -260,7 +261,7 @@ function carAssets(def) {
 const _studGeo = { g: null };
 function studGeo() {
   if (_studGeo.g) return _studGeo.g;
-  const g = new THREE.CylinderGeometry(2.4 * MM, 2.4 * MM, 1.75 * MM, 14, 1, false);
+  const g = new THREE.CylinderGeometry(2.4 * MM, 2.4 * MM, 1.75 * MM, GFX.lite ? 8 : 14, 1, false);
   g.translate(0, 0.875 * MM, 0);
   return (_studGeo.g = g);
 }

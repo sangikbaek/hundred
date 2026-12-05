@@ -30,10 +30,20 @@ function canvasTex(c, opt = {}) {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = opt.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
   if (opt.srgb !== false) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = opt.aniso ? GFX.r.capabilities.getMaxAnisotropy() : 1;
+  // 16x anisotropic filtering on the ground/road is the single most expensive thing a weak GPU does here
+  t.anisotropy = opt.aniso ? Math.min(GFX.lite ? 1 : GFX.q === 1 ? 4 : 16, GFX.r.capabilities.getMaxAnisotropy()) : 1;
   if (opt.nomip) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
   t.needsUpdate = true;
   return t;
+}
+// average colour of a canvas texture (light mode swaps some texture reads for flat colours)
+function texAvg(t) {
+  const c = newCanvas(8, 8), x = c.getContext('2d');
+  x.drawImage(t.image, 0, 0, 8, 8);
+  const d = x.getImageData(0, 0, 8, 8).data; let r = 0, g = 0, b = 0;
+  for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+  const n = d.length / 4 * 255;
+  return new THREE.Color().setRGB(r / n, g / n, b / n, t.colorSpace === THREE.SRGBColorSpace ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace);
 }
 function pixCanvas(size, fn, h) {
   const c = newCanvas(size, h || size), x = c.getContext('2d'), id = x.createImageData(size, h || size), d = id.data;
