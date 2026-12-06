@@ -120,7 +120,7 @@ function meshVoxels(m, scale = MM) {
   const own = p => { const k = at(p[0], p[1], p[2]); return k < 0 ? 0 : OWN[k]; };
   const trans = c => c && PAL[c].a < 1;
   const out = { opaque: new GeoBuf(false), trans: new GeoBuf(true), head: new GeoBuf(false), tail: new GeoBuf(false), brake: new GeoBuf(false) };
-  const kindOf = c => (c === C.tyel ? out.head : c === C.tred ? out.tail : c === C.bred ? out.brake : trans(c) ? out.trans : out.opaque);
+  const kindOf = c => (c === C.tyel || c === C.tcy ? out.head : c === C.tred ? out.tail : c === C.bred ? out.brake : trans(c) ? out.trans : out.opaque);
   for (let a = 0; a < 3; a++) {
     const u = (a + 1) % 3, v = (a + 2) % 3, du = dims[u], dv = dims[v];
     const cm = new Uint8Array(du * dv), om = new Uint16Array(du * dv), fm = new Uint8Array(du * dv), seen = new Uint8Array(du * dv);
@@ -134,7 +134,7 @@ function meshVoxels(m, scale = MM) {
           if (!c) continue;
           q2[0] = pos[0]; q2[1] = pos[1]; q2[2] = pos[2]; q2[a] += s;
           const cn = val(q2);
-          const lightC = c === C.tyel || c === C.tred;
+          const lightC = c === C.tyel || c === C.tcy || c === C.tred;
           const vis = trans(c) && !lightC ? cn === 0 : cn === 0 || (trans(cn) && cn !== c);
           if (!vis) continue;
           const o = own(pos);

@@ -104,6 +104,34 @@ function buildBuggy() {
   return m;
 }
 
+// Car 3: the train wagon car (photos 5-8). A long dark-grey baseplate on two bogies, a white / light-grey battery
+// box at the front with a see-through "303 km/h" sign and cyan LED lights taped to the corners, a coral wall
+// capped by a yellow slab behind it, then plum steps that fall away to the rear
+function buildTrain() {
+  const m = new Vox(-84, 84, -30, 30, 84);
+  for (const wx of [-60, -44, 44, 60]) {
+    wheel(m, wx, 8, 19, 25, 8, 1, 'gun');
+    wheel(m, wx, 8, -25, -19, 8, -1, 'gun');
+  }
+  for (const bx of [-52, 52]) m.box(bx - 16, -20, 6, bx + 16, 20, 16, C.black);   // bogies
+  m.plate(-10, -3, 5, 20, 6, C.dgray);                                          // 6 x 20 baseplate
+  // battery box: light-grey body, white top, sign with a green label, green LED
+  m.brick(3, -2, 6, 6, 4, 8, C.lgray, false);
+  m.brick(3, -2, 14, 6, 4, 3, C.white);
+  m.box(72, -13, 46, 74, 13, 58, C.glass); m.box(74, -13, 51, 75, 13, 56, C.lime);
+  m.box(72, -1.5, 36, 73, 1.5, 40, C.lime);
+  m.box(76, -22, 19.2, 80, -16, 27, C.tcy); m.box(76, 16, 19.2, 80, 22, 27, C.tcy);   // LED headlights
+  // coral wall with the yellow slab on top
+  m.brick(-1, -3, 6, 4, 6, 15, C.coral, false);
+  m.brick(-2, -3, 21, 6, 6, 3, C.yellow);
+  // plum steps down to the back
+  m.brick(-5, -3, 6, 4, 6, 12, C.plum);
+  m.brick(-7, -3, 6, 2, 6, 9, C.plum);
+  m.brick(-9, -3, 6, 2, 6, 6, C.plum);
+  m.finishStuds();
+  return m;
+}
+
 // rival kart (one model, many colours)
 function buildKart(team, shirt, helmet) {
   const m = new Vox(-38, 42, -26, 26, 48);

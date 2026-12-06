@@ -20,6 +20,8 @@ defCol('tred', '#ff3b2b', 0.85); defCol('tyel', '#fff07a', 0.9); defCol('tblue',
 defCol('cryst', '#7ff0ff', 0.72); defCol('crystp', '#d98cff', 0.72); defCol('gold', '#e8b730');
 // red parts the builder put at the back of a car: an ordinary red brick that glows when braking
 defCol('bred', '#da2a1d');
+// colours of the train wagon car: coral wall, plum steps, cyan LED headlights
+defCol('coral', '#f2705a'); defCol('plum', '#6e3ca8'); defCol('tcy', '#aeeeff', 0.9);
 
 class Vox {
   static rec3d = false;

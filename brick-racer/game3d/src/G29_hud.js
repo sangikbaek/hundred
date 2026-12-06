@@ -297,7 +297,7 @@ const NameBox = {
     const inp = $('nameInput');
     if (save) {
       const v = inp.value.replace(/\s+/g, ' ').trim().slice(0, 10);
-      Store.data.names = Store.data.names || [null, null];
+      Store.data.names = Store.data.names || [null, null, null];
       Store.data.names[this.idx] = v || null;
       Store.save();
       Sfx.select();

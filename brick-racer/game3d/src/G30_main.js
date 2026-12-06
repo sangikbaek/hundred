@@ -102,19 +102,20 @@ const Game = {
     Fx.clear();
     Hud.clearMsg();
     const diff = DIFFS[Store.data.diff] || DIFFS[1];
-    const playerDef = CAR_DEFS[selIdx], rivalDef = CAR_DEFS[1 - selIdx];
-    const defs = [playerDef, rivalDef].concat(KART_DEFS);
+    // the other cars the kid built race too; karts fill the grid up to six
+    const rivalIdx = CAR_DEFS.map((_, i) => i).filter(i => i !== selIdx), nr = rivalIdx.length;
+    const defs = [CAR_DEFS[selIdx]].concat(rivalIdx.map(i => CAR_DEFS[i]), KART_DEFS.slice(0, 5 - nr));
     const cars = defs.map((d, i) => new Car(d, i === 0 && !attract));
-    cars[0].name = carName(selIdx); cars[1].name = carName(1 - selIdx);
+    cars[0].name = carName(selIdx); rivalIdx.forEach((ci, k) => { cars[1 + k].name = carName(ci); });
     const pslot = attract ? 5 : diff.slot;
     const order = [];
     order[pslot] = cars[0];
     let si = 0;
-    const others = [cars[1], ...cars.slice(2).sort(() => Math.random() - 0.5)];
+    const others = [...cars.slice(1, 1 + nr), ...cars.slice(1 + nr).sort(() => Math.random() - 0.5)];
     for (let s = 0; s < 6; s++) if (!order[s]) order[s] = others[si++];
     order.forEach((car, g) => car.place(-26 - g * 26, g % 2 ? 16 : -16));
     cars.forEach((car, i) => {
-      car.skillBase = i === 0 && !attract ? 1 : i === 1 ? diff.rival : lerp(diff.skill[0], diff.skill[1], Math.random());
+      car.skillBase = i === 0 && !attract ? 1 : i >= 1 && i <= nr ? diff.rival : lerp(diff.skill[0], diff.skill[1], Math.random());
       if (attract) car.skillBase = 0.9 + Math.random() * 0.1;
       car.skill = car.skillBase;
       const d = car.def, alat = d.turn * 165 * (0.92 + 0.08 * car.skillBase);

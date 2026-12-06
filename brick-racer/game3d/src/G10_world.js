@@ -6,7 +6,9 @@ const CAR_DEFS = [
   { id: 'van', name: '타이거 밴', mine: true, build: buildVan, maxV: 214, acc: 142, turn: 2.5, grip: 7.8, mass: 1.5, rad: 11, coff: 13, eng: [46, 104], drift: 1.0,
     stats: [5, 3, 3, 5], tag: '옆이 뻥 뚫린 줄무늬 기둥 밴', color: '#ffcb22', dark: '#c25a10', desc: '무겁고 빠름! 부딪혀도 끄떡없어요' },
   { id: 'buggy', name: '화이트 썬더', mine: true, build: buildBuggy, maxV: 205, acc: 190, turn: 2.9, grip: 9.4, mass: 1.0, rad: 11, coff: 6, eng: [66, 142], drift: 1.18,
-    stats: [4, 5, 5, 2], tag: '미니피규어가 모는 버기', color: '#f4f4ef', dark: '#3b3f4a', desc: '가볍고 날쌘 드리프트 머신' }
+    stats: [4, 5, 5, 2], tag: '미니피규어가 모는 버기', color: '#f4f4ef', dark: '#3b3f4a', desc: '가볍고 날쌘 드리프트 머신' },
+  { id: 'train', name: '303 기관차', mine: true, build: buildTrain, maxV: 224, acc: 128, turn: 2.5, grip: 8.0, mass: 1.7, rad: 9, coff: 18, eng: [40, 92], drift: 1.0,
+    stats: [5, 2, 3, 5], tag: '시속 303km 레일 화물차', color: '#f2705a', dark: '#6e3ca8', desc: '출발은 느려도 달리면 가장 빠른 기관차' }
 ];
 const KART_DEFS = [
   { id: 'k_red', name: '빨강 로켓', team: 'red', shirt: 'white', helmet: 'red', color: '#da2a1d' },

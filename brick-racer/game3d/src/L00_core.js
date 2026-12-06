@@ -32,7 +32,7 @@ function fmtTime(t) {
 
 const Store = {
   key: 'brick-racer-v1',
-  data: { car: 0, diff: 0, names: [null, null], best: {}, muted: false, music: true, ctrl: 'stick', track: 0, gfxMode: null },
+  data: { car: 0, diff: 0, names: [null, null, null], best: {}, muted: false, music: true, ctrl: 'stick', track: 0, gfxMode: null },
   load(extra) {
     try { const s = localStorage.getItem(this.key); if (s) Object.assign(this.data, JSON.parse(s)); } catch (e) { /* private mode */ }
     if (extra && typeof extra === 'object') { for (const k in this.data) if (extra[k] !== undefined) this.data[k] = extra[k]; }
