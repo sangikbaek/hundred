@@ -224,7 +224,9 @@ const Game = {
       const want = ta + clamp(-car.lat / RH, -1, 1) * 0.35;
       steer = clamp(angDiff(car.h, want) * 2, -assist, assist);
     }
-    c.steer += clamp(steer - c.steer, -7 * dt, 7 * dt);
+    // buttons are on/off: turn the wheel in gradually (about 0.25 s to full lock) and let it straighten quickly
+    const rate = steer * c.steer >= 0 && Math.abs(steer) > Math.abs(c.steer) ? 4 : 10;
+    c.steer += clamp(steer - c.steer, -rate * dt, rate * dt);
     c.brake = d.brake;
     c.throttle = car.burnT > 0 || d.brake ? 0 : 1;
     c.drift = d.drift; c.driftHit = d.driftHit;

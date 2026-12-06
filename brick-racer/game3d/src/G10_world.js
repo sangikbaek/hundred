@@ -97,7 +97,7 @@ const World = {
     }
     // trees: pines in the west, round trees elsewhere, bushes everywhere
     let tries = 0, placed = 0;
-    while (placed < 300 * WK * WK * 0.8 && tries < 20000) {
+    while (placed < Math.min(560, 300 * WK * WK * 0.8) && tries < 20000) {
       tries++;
       const x = 30 + rng() * (MW - 60), y = 30 + rng() * (MH - 60);
       const kind = rng();

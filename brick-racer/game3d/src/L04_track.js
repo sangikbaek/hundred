@@ -4,8 +4,8 @@
 // ============================================================
 // world scale: the tracks below are drawn on a 2048x1536 sheet and blown up by WK, so the road is wider and the
 // curves gentler compared with the (unchanged) cars
-const WK = 1.375;
-const MW = 2048 * WK, MH = 1536 * WK;   // 2816 x 2112
+const WK = 2.0625;
+const MW = 2048 * WK, MH = 1536 * WK;   // 4224 x 3168
 const RH = 40 * WK;     // road half width (px)
 const CURB = 7;         // curb width (px)
 const SPX = 0.34;       // sprite scale: px per mm

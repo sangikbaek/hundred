@@ -1,7 +1,7 @@
 // ============================================================
 //  cars: arcade physics with drift charge, boosts, jumps, coins
 // ============================================================
-const LAPS = 3;
+const LAPS = 2;   // the tracks are about twice as long as they used to be
 const DIFFS = [
   { name: '쉬움', skill: [0.84, 0.89], rival: 0.9, slot: 2 },
   { name: '보통', skill: [0.91, 0.955], rival: 0.97, slot: 3 },
@@ -103,7 +103,8 @@ class Car {
           if (lv > this.driftLv) { this.driftLv = lv; Fx.onDriftLevel(this, lv); }
           if (this.nitroT <= 0) this.addNitro(dt * (0.075 + 0.03 * this.driftLv));
         } else {
-          const auth = clamp(sp / 50, 0, 1) * (1 - 0.2 * clamp((sp - 150) / 120, 0, 1));
+          // less steering lock at speed so a tap doesn't throw the car off the road
+          const auth = clamp(sp / 50, 0, 1) * (1 - (this.player ? 0.32 : 0.2) * clamp((sp - 120) / 120, 0, 1));
           turn = inp.steer * d.turn * auth * (vf < -2 ? -1 : 1);
         }
         this.h += turn * dt;
